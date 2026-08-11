@@ -1,0 +1,14 @@
+namespace WinAppConsultorio.Domain;
+
+public sealed class GastoJornada
+{
+    public int GastoId { get; set; }
+
+    public DateTime Fecha { get; set; } = DateTime.Today;
+
+    public int CategoriaId { get; set; }
+
+    public string Descripcion { get; set; } = string.Empty;
+
+    public decimal Monto { get; set; }
+}
