@@ -15,7 +15,7 @@ public sealed class MainForm : Form
 
     public MainForm(string databasePath)
     {
-        Text = "Gestor de Consultorio Odontológico";
+        Text = "Gestor de Consultorio";
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1120, 720);
         ClientSize = new Size(1360, 860);

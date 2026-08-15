@@ -10,19 +10,23 @@ public sealed class LoginForm : Form
 
     public LoginForm()
     {
-        Text = "Acceso al Consultorio";
+        Text = "App Consultorio";
         StartPosition = FormStartPosition.CenterScreen;
+        //FormBorderStyle = FormBorderStyle.None;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
-        ShowInTaskbar = false;
-        ClientSize = new Size(420, 250);
+        ShowInTaskbar = true;
+        ClientSize = new Size(440, 270);
+        //Opacity = 90;
+        //BackColor = Color.FromArgb(44, 45, 46);
+        //ForeColor = Color.FromArgb(255, 255, 255);
 
         var titleLabel = new Label
         {
             AutoSize = true,
             Font = new Font("Segoe UI", 16F, FontStyle.Bold),
-            Text = "Ingreso al sistema",
+            Text = "Iniciar sesion",
             Margin = new Padding(0, 0, 0, 16)
         };
 
@@ -97,16 +101,16 @@ public sealed class LoginForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         layout.Controls.Add(titleLabel, 0, 0);
         layout.Controls.Add(usernameLabel, 0, 1);
         layout.Controls.Add(_usernameTextBox, 0, 2);
         layout.Controls.Add(passwordLabel, 0, 3);
         layout.Controls.Add(_passwordTextBox, 0, 4);
-        layout.Controls.Add(_errorLabel, 0, 5);
         layout.Controls.Add(buttonPanel, 0, 6);
+        layout.Controls.Add(_errorLabel, 0, 5);
 
         Controls.Add(layout);
     }
@@ -122,6 +126,7 @@ public sealed class LoginForm : Form
             _errorLabel.Visible = true;
             _passwordTextBox.Clear();
             _passwordTextBox.Focus();
+
             return;
         }
 

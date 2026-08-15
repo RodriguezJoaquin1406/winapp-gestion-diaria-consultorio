@@ -53,6 +53,7 @@ public sealed class DailyEntryControl : UserControl
 
         _doctorComboBox = new ComboBox
         {
+            //DisplayMember = Doctor.ToString(),
             DisplayMember = nameof(Doctor.Nombre),
             DropDownStyle = ComboBoxStyle.DropDownList,
             Width = 220
@@ -141,7 +142,7 @@ public sealed class DailyEntryControl : UserControl
         RefreshCatalogs();
         LoadDay(DateTime.Today);
     }
-
+    /*
     public void RefreshCatalogs()
     {
         _activeDoctors.Clear();
@@ -154,6 +155,40 @@ public sealed class DailyEntryControl : UserControl
 
         _categoryComboBox.DataSource = null;
         _categoryComboBox.DataSource = _activeCategories;
+
+        var hasDoctors = _activeDoctors.Count > 0;
+        _addDoctorButton.Enabled = hasDoctors;
+        _doctorComboBox.Enabled = hasDoctors;
+        _doctorGainNumeric.Enabled = hasDoctors;
+        _clinicGainNumeric.Enabled = hasDoctors;
+        _doctorHintLabel.Text = hasDoctors
+            ? string.Empty
+            : "No hay doctores activos. Cargá al menos uno en la pantalla Doctores.";
+    }*/
+
+    public void RefreshCatalogs()
+    {
+        _activeDoctors.Clear();
+        _activeDoctors.AddRange(_repository.GetActiveDoctors());
+        _activeCategories.Clear();
+        _activeCategories.AddRange(_repository.GetActiveCategories());
+
+        // Asegurar que DisplayMember/ValueMember estén definidos antes de asignar DataSource
+        _doctorComboBox.BeginUpdate();
+        _doctorComboBox.DisplayMember = nameof(Doctor.Nombre);
+        _doctorComboBox.ValueMember = nameof(Doctor.DoctorId);
+        _doctorComboBox.DataSource = null;
+        _doctorComboBox.DataSource = _activeDoctors;
+        _doctorComboBox.SelectedIndex = -1;
+        _doctorComboBox.EndUpdate();
+
+        _categoryComboBox.BeginUpdate();
+        _categoryComboBox.DisplayMember = nameof(CategoriaGasto.Nombre);
+        _categoryComboBox.ValueMember = nameof(CategoriaGasto.CategoriaId);
+        _categoryComboBox.DataSource = null;
+        _categoryComboBox.DataSource = _activeCategories;
+        _categoryComboBox.SelectedIndex = -1;
+        _categoryComboBox.EndUpdate();
 
         var hasDoctors = _activeDoctors.Count > 0;
         _addDoctorButton.Enabled = hasDoctors;

@@ -7,4 +7,9 @@ public sealed class Doctor
     public string Nombre { get; set; } = string.Empty;
 
     public bool Activo { get; set; } = true;
+
+    public override string ToString()
+    {
+        return this.Nombre;
+    }
 }

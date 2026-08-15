@@ -69,6 +69,7 @@ public sealed class DoctorManagementControl : UserControl
             ReloadDoctors();
             _onDoctorsChanged();
             ShowStatus("Doctor agregado correctamente.", Color.SeaGreen);
+
         }
         catch (Exception exception)
         {
