@@ -174,6 +174,46 @@ public sealed class ConsultorioRepositoryTests : IDisposable
         Assert.Empty(loaded.Gastos);
     }
 
+    [Fact]
+    public void SaveDia_PersistsSeDescuentaCajaFlag()
+    {
+        var repository = CreateRepository();
+        var categories = repository.GetActiveCategories();
+        var materiales = Assert.Single(categories, category => category.Nombre == "Materiales");
+        var servicios = Assert.Single(categories, category => category.Nombre == "Servicios");
+
+        var dia = new Dia
+        {
+            Fecha = new DateTime(2026, 08, 07),
+            Gastos =
+            [
+                new GastoJornada
+                {
+                    Fecha = new DateTime(2026, 08, 07),
+                    CategoriaId = materiales.CategoriaId,
+                    Descripcion = "Resina",
+                    Monto = 30m,
+                    SeDescuentaCaja = true
+                },
+                new GastoJornada
+                {
+                    Fecha = new DateTime(2026, 08, 07),
+                    CategoriaId = servicios.CategoriaId,
+                    Descripcion = "Internet",
+                    Monto = 20m,
+                    SeDescuentaCaja = false
+                }
+            ]
+        };
+
+        repository.SaveDia(dia);
+
+        var loaded = repository.GetDia(dia.Fecha);
+
+        Assert.Contains(loaded.Gastos, gasto => gasto.Descripcion == "Resina" && gasto.SeDescuentaCaja);
+        Assert.Contains(loaded.Gastos, gasto => gasto.Descripcion == "Internet" && !gasto.SeDescuentaCaja);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

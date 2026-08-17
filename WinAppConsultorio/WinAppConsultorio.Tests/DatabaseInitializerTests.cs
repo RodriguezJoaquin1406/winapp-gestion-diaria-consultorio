@@ -54,6 +54,53 @@ public sealed class DatabaseInitializerTests : IDisposable
         Assert.Equal(3, total);
     }
 
+    [Fact]
+    public void EnsureCreated_IncludesSeDescuentaCajaColumn()
+    {
+        var databasePath = Path.Combine(_tempDirectory, "data", "consultorio.db");
+
+        InvokeEnsureCreated(databasePath);
+
+        using var connection = new SqliteConnection($"Data Source={databasePath}");
+        connection.Open();
+
+        var columns = ReadScalarStrings(connection, "SELECT name FROM pragma_table_info('GastoJornada');");
+
+        Assert.Contains("SeDescuentaCaja", columns);
+    }
+
+    [Fact]
+    public void EnsureCreated_AddsSeDescuentaCajaColumn_WhenUpgradingExistingDatabase()
+    {
+        var databasePath = Path.Combine(_tempDirectory, "data", "consultorio.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+
+        using (var connection = new SqliteConnection($"Data Source={databasePath}"))
+        {
+            connection.Open();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+CREATE TABLE GastoJornada (
+    GastoId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    Fecha TEXT NOT NULL,
+    CategoriaId INTEGER NOT NULL,
+    Descripcion TEXT NOT NULL DEFAULT '',
+    Monto REAL NOT NULL DEFAULT 0 CHECK (Monto >= 0)
+);
+";
+            command.ExecuteNonQuery();
+        }
+
+        InvokeEnsureCreated(databasePath);
+
+        using var verification = new SqliteConnection($"Data Source={databasePath}");
+        verification.Open();
+
+        var columns = ReadScalarStrings(verification, "SELECT name FROM pragma_table_info('GastoJornada');");
+
+        Assert.Contains("SeDescuentaCaja", columns);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();

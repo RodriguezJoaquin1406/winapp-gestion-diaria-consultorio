@@ -52,15 +52,34 @@ CREATE TABLE IF NOT EXISTS GastoJornada (
     CategoriaId INTEGER NOT NULL,
     Descripcion TEXT NOT NULL DEFAULT '',
     Monto REAL NOT NULL DEFAULT 0 CHECK (Monto >= 0),
+    SeDescuentaCaja INTEGER NOT NULL DEFAULT 0 CHECK (SeDescuentaCaja IN (0, 1)),
     FOREIGN KEY (Fecha) REFERENCES Dia(Fecha) ON DELETE CASCADE,
     FOREIGN KEY (CategoriaId) REFERENCES CategoriaGasto(CategoriaId)
 );
 ";
         command.ExecuteNonQuery();
 
+        EnsureColumn(connection, "GastoJornada", "SeDescuentaCaja", "INTEGER NOT NULL DEFAULT 0 CHECK (SeDescuentaCaja IN (0, 1))");
+
         SeedCategory(connection, "Materiales");
         SeedCategory(connection, "Servicios");
         SeedCategory(connection, "Limpieza");
+    }
+
+    private static void EnsureColumn(SqliteConnection connection, string tableName, string columnName, string definition)
+    {
+        using var checkCommand = connection.CreateCommand();
+        checkCommand.CommandText = $"SELECT COUNT(*) FROM pragma_table_info('{tableName}') WHERE name = $columnName;";
+        checkCommand.Parameters.AddWithValue("$columnName", columnName);
+
+        if (Convert.ToInt32(checkCommand.ExecuteScalar()) > 0)
+        {
+            return;
+        }
+
+        using var alterCommand = connection.CreateCommand();
+        alterCommand.CommandText = $"ALTER TABLE {tableName} ADD COLUMN {columnName} {definition};";
+        alterCommand.ExecuteNonQuery();
     }
 
     private static void SeedCategory(SqliteConnection connection, string categoryName)

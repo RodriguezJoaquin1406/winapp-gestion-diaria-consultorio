@@ -206,13 +206,14 @@ VALUES ($fecha, $doctorId, $gananciaDoctor, $gananciaConsultorio);
             using var insertExpenseCommand = connection.CreateCommand();
             insertExpenseCommand.Transaction = transaction;
             insertExpenseCommand.CommandText = @"
-INSERT INTO GastoJornada (Fecha, CategoriaId, Descripcion, Monto)
-VALUES ($fecha, $categoriaId, $descripcion, $monto);
+INSERT INTO GastoJornada (Fecha, CategoriaId, Descripcion, Monto, SeDescuentaCaja)
+VALUES ($fecha, $categoriaId, $descripcion, $monto, $seDescuentaCaja);
 ";
             insertExpenseCommand.Parameters.AddWithValue("$fecha", dateText);
             insertExpenseCommand.Parameters.AddWithValue("$categoriaId", gasto.CategoriaId);
             insertExpenseCommand.Parameters.AddWithValue("$descripcion", gasto.Descripcion?.Trim() ?? string.Empty);
             insertExpenseCommand.Parameters.AddWithValue("$monto", gasto.Monto);
+            insertExpenseCommand.Parameters.AddWithValue("$seDescuentaCaja", gasto.SeDescuentaCaja ? 1 : 0);
             insertExpenseCommand.ExecuteNonQuery();
         }
 
@@ -318,7 +319,7 @@ ORDER BY d.Nombre;
     {
         using var command = connection.CreateCommand();
         command.CommandText = @"
-SELECT GastoId, Fecha, CategoriaId, Descripcion, Monto
+SELECT GastoId, Fecha, CategoriaId, Descripcion, Monto, SeDescuentaCaja
 FROM GastoJornada
 WHERE Fecha = $fecha
 ORDER BY GastoId;
@@ -336,7 +337,8 @@ ORDER BY GastoId;
                 Fecha = FromDateText(reader.GetString(1)),
                 CategoriaId = reader.GetInt32(2),
                 Descripcion = reader.GetString(3),
-                Monto = reader.GetDecimal(4)
+                Monto = reader.GetDecimal(4),
+                SeDescuentaCaja = reader.GetInt32(5) == 1
             });
         }
 

@@ -11,6 +11,7 @@ public sealed class DailyEntryControl : UserControl
     private readonly Button _removeDoctorButton;
     private readonly Button _removeExpenseButton;
     private readonly Button _saveButton;
+    private readonly Button _paymentMethodButton;
     private readonly ComboBox _categoryComboBox;
     private readonly ComboBox _doctorComboBox;
     private readonly ConsultorioRepository _repository;
@@ -29,6 +30,7 @@ public sealed class DailyEntryControl : UserControl
     private readonly NumericUpDown _expenseAmountNumeric;
     private readonly TextBox _descriptionTextBox;
     private readonly TextBox _notesTextBox;
+    private bool _expenseFromCashbox = true;
 
     public DailyEntryControl(ConsultorioRepository repository)
     {
@@ -102,7 +104,15 @@ public sealed class DailyEntryControl : UserControl
             Width = 220
         };
 
-        _expenseAmountNumeric = CreateMoneyInput();
+        _expenseAmountNumeric = CreateMoneyInput(showArrows: false);
+
+
+        _paymentMethodButton = new Button
+        {
+            AutoSize = true,
+            Text = "Efectivo (caja)"
+        };
+        _paymentMethodButton.Click += (_, _) => TogglePaymentMethod();
 
         _removeExpenseButton = new Button
         {
@@ -113,9 +123,10 @@ public sealed class DailyEntryControl : UserControl
 
         _expensesListView = CreateListView(new[]
         {
-            ("Categoría", 150),
-            ("Descripción", 220),
-            ("Monto", 100)
+            ("Categoría", 130),
+            ("Descripción", 190),
+            ("Monto", 90),
+            ("Pago", 80)
         });
 
         _totalsLabel = new Label
@@ -212,6 +223,14 @@ public sealed class DailyEntryControl : UserControl
         LoadDay(targetDate);
     }
 
+    private void TogglePaymentMethod()
+    {
+        _expenseFromCashbox = !_expenseFromCashbox;
+        _paymentMethodButton.Text = _expenseFromCashbox
+            ? "Efectivo (caja)"
+            : "Transferencia";
+    }
+
     private void AddDoctorEntry()
     {
         if (_doctorComboBox.SelectedItem is not Doctor doctor)
@@ -275,7 +294,8 @@ public sealed class DailyEntryControl : UserControl
             Fecha = _datePicker.Value.Date,
             CategoriaId = category.CategoriaId,
             Descripcion = description,
-            Monto = _expenseAmountNumeric.Value
+            Monto = _expenseAmountNumeric.Value,
+            SeDescuentaCaja = _expenseFromCashbox
         };
 
         _expenseEntries.Add(entry);
@@ -294,6 +314,7 @@ public sealed class DailyEntryControl : UserControl
         };
         item.SubItems.Add(entry.Descripcion);
         item.SubItems.Add(entry.Monto.ToString("0.00"));
+        item.SubItems.Add(entry.SeDescuentaCaja ? "Efectivo" : "Transferencia");
         _expensesListView.Items.Add(item);
     }
 
@@ -318,17 +339,20 @@ public sealed class DailyEntryControl : UserControl
 
     private Control BuildBodySection()
     {
-        var splitContainer = new SplitContainer
+        var layout = new TableLayoutPanel
         {
+            ColumnCount = 2,
             Dock = DockStyle.Fill,
-            FixedPanel = FixedPanel.None,
-            SplitterDistance = 520
+            RowCount = 1
         };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 60F));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 40F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        splitContainer.Panel1.Controls.Add(BuildDoctorsSection());
-        splitContainer.Panel2.Controls.Add(BuildExpensesSection());
+        layout.Controls.Add(BuildDoctorsSection(), 0, 0);
+        layout.Controls.Add(BuildExpensesSection(), 1, 0);
 
-        return splitContainer;
+        return layout;
     }
 
     private Control BuildDoctorsSection()
@@ -351,19 +375,27 @@ public sealed class DailyEntryControl : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var inputPanel = new FlowLayoutPanel
+        var inputPanel = new TableLayoutPanel
         {
             AutoSize = true,
+            ColumnCount = 2,
             Dock = DockStyle.Fill,
-            WrapContents = true
+            RowCount = 4
         };
-        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 3, 0), Text = "Doctor" });
-        inputPanel.Controls.Add(_doctorComboBox);
-        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(12, 10, 3, 0), Text = "G. Doctor" });
-        inputPanel.Controls.Add(_doctorGainNumeric);
-        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(12, 10, 3, 0), Text = "G. Consultorio" });
-        inputPanel.Controls.Add(_clinicGainNumeric);
-        inputPanel.Controls.Add(_addDoctorButton);
+        inputPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        inputPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "Doctor:" }, 0, 0);
+        inputPanel.Controls.Add(_doctorComboBox, 1, 0);
+        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "G. Doctor:" }, 0, 1);
+        inputPanel.Controls.Add(_doctorGainNumeric, 1, 1);
+        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "G. Consultorio:" }, 0, 2);
+        inputPanel.Controls.Add(_clinicGainNumeric, 1, 2);
+        inputPanel.Controls.Add(_addDoctorButton, 1, 3);
 
         var actionPanel = new FlowLayoutPanel
         {
@@ -401,18 +433,29 @@ public sealed class DailyEntryControl : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        var inputPanel = new FlowLayoutPanel
+        var inputPanel = new TableLayoutPanel
         {
             AutoSize = true,
+            ColumnCount = 2,
             Dock = DockStyle.Fill,
-            WrapContents = true
+            RowCount = 5
         };
-        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 3, 0), Text = "Categoría" });
-        inputPanel.Controls.Add(_categoryComboBox);
-        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(12, 10, 3, 0), Text = "Detalle" });
-        inputPanel.Controls.Add(_descriptionTextBox);
-        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(12, 10, 3, 0), Text = "Monto" });
-        inputPanel.Controls.Add(_expenseAmountNumeric);
+        inputPanel.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        inputPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        inputPanel.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "Categoría:" }, 0, 0);
+        inputPanel.Controls.Add(_categoryComboBox, 1, 0);
+        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "Detalle:" }, 0, 1);
+        inputPanel.Controls.Add(_descriptionTextBox, 1, 1);
+        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "Monto:" }, 0, 2);
+        inputPanel.Controls.Add(_expenseAmountNumeric, 1, 2);
+        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "Forma de pago:" }, 0, 3);
+        inputPanel.Controls.Add(_paymentMethodButton, 1, 3);
 
         var addExpenseButton = new Button
         {
@@ -420,7 +463,7 @@ public sealed class DailyEntryControl : UserControl
             Text = "Agregar Gasto"
         };
         addExpenseButton.Click += (_, _) => AddExpenseEntry();
-        inputPanel.Controls.Add(addExpenseButton);
+        inputPanel.Controls.Add(addExpenseButton, 1, 4);
 
         var actionPanel = new FlowLayoutPanel
         {
@@ -506,16 +549,32 @@ public sealed class DailyEntryControl : UserControl
         return listView;
     }
 
-    private static NumericUpDown CreateMoneyInput()
+    private static NumericUpDown CreateMoneyInput(bool showArrows = true)
     {
-        return new NumericUpDown
+        var input = showArrows ? new NumericUpDown() : new NoArrowsNumericUpDown();
+        input.DecimalPlaces = 2;
+        input.Maximum = 100000000;
+        input.Minimum = 0;
+        input.ThousandsSeparator = true;
+        input.Width = 110;
+        return input;
+    }
+
+    private sealed class NoArrowsNumericUpDown : NumericUpDown
+    {
+        protected override void OnHandleCreated(EventArgs e)
         {
-            DecimalPlaces = 2,
-            Maximum = 100000000,
-            Minimum = 0,
-            ThousandsSeparator = true,
-            Width = 110
-        };
+            base.OnHandleCreated(e);
+
+            foreach (Control control in Controls)
+            {
+                if (control.GetType().Name == "UpDownButtons")
+                {
+                    control.Visible = false;
+                    break;
+                }
+            }
+        }
     }
 
     private Dia CreateDayModel()
@@ -540,7 +599,8 @@ public sealed class DailyEntryControl : UserControl
                     Fecha = _datePicker.Value.Date,
                     CategoriaId = entry.CategoriaId,
                     Descripcion = entry.Descripcion,
-                    Monto = entry.Monto
+                    Monto = entry.Monto,
+                    SeDescuentaCaja = entry.SeDescuentaCaja
                 })
                 .ToList()
         };
@@ -574,7 +634,8 @@ public sealed class DailyEntryControl : UserControl
             Fecha = entry.Fecha,
             CategoriaId = entry.CategoriaId,
             Descripcion = entry.Descripcion,
-            Monto = entry.Monto
+            Monto = entry.Monto,
+            SeDescuentaCaja = entry.SeDescuentaCaja
         }));
 
         RebuildDoctorsList();

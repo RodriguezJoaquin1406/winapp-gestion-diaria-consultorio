@@ -11,4 +11,6 @@ public sealed class GastoJornada
     public string Descripcion { get; set; } = string.Empty;
 
     public decimal Monto { get; set; }
+
+    public bool SeDescuentaCaja { get; set; }
 }

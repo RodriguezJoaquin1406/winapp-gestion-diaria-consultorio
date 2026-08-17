@@ -19,6 +19,7 @@ public sealed class MainForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(1120, 720);
         ClientSize = new Size(1360, 860);
+        WindowState = FormWindowState.Maximized;
 
         var repository = new ConsultorioRepository(databasePath);
         _dailyEntryControl = new DailyEntryControl(repository);
