@@ -56,6 +56,16 @@ CREATE TABLE IF NOT EXISTS GastoJornada (
     FOREIGN KEY (Fecha) REFERENCES Dia(Fecha) ON DELETE CASCADE,
     FOREIGN KEY (CategoriaId) REFERENCES CategoriaGasto(CategoriaId)
 );
+
+CREATE TABLE IF NOT EXISTS Senia (
+    SeniaId INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    FechaIngreso TEXT NOT NULL,
+    FechaEgreso TEXT NOT NULL,
+    Monto REAL NOT NULL DEFAULT 0 CHECK (Monto >= 0),
+    NombrePaciente TEXT NOT NULL,
+    Notas TEXT NOT NULL DEFAULT '',
+    Activo INTEGER NOT NULL DEFAULT 1 CHECK (Activo IN (0, 1))
+);
 ";
         command.ExecuteNonQuery();
 

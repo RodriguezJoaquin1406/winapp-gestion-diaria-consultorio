@@ -12,6 +12,8 @@ public sealed class MainForm : Form
     private readonly PlaceholderSectionControl _expensesPlaceholderControl;
     private readonly PlaceholderSectionControl _historicalPlaceholderControl;
     private readonly MonthViewControl _monthViewControl;
+    //private readonly ExpensesControl _expensesControl;
+    //private readonly HistoryControl _historyControl;
 
     public MainForm(string databasePath)
     {
