@@ -9,11 +9,10 @@ public sealed class MainForm : Form
     private readonly Label _sectionTitleLabel;
     private readonly DailyEntryControl _dailyEntryControl;
     private readonly DoctorManagementControl _doctorManagementControl;
-    private readonly PlaceholderSectionControl _expensesPlaceholderControl;
     private readonly PlaceholderSectionControl _historicalPlaceholderControl;
     private readonly MonthViewControl _monthViewControl;
-    //private readonly ExpensesControl _expensesControl;
-    //private readonly HistoryControl _historyControl;
+    private readonly ExpensesControl _expensesControl;
+    private readonly HistoryControl _historyControl;
 
     public MainForm(string databasePath)
     {
@@ -27,9 +26,10 @@ public sealed class MainForm : Form
         _dailyEntryControl = new DailyEntryControl(repository);
         _doctorManagementControl = new DoctorManagementControl(repository, _dailyEntryControl.RefreshCatalogs);
         _monthViewControl = new MonthViewControl(repository, NavigateToDailyEntry);
-        _expensesPlaceholderControl = new PlaceholderSectionControl("El reporte de gastos se implementará sobre la misma base SQLite ya operativa.");
+        _expensesControl = new ExpensesControl(repository, _dailyEntryControl.RefreshCatalogs);
         _historicalPlaceholderControl = new PlaceholderSectionControl("El histórico global anual quedará habilitado cuando exista navegación mensual consolidada.");
         _dailyEntryControl.DaySaved += _ => _monthViewControl.ReloadMonth();
+        _historyControl = new HistoryControl();
 
         var navigationPanel = new Panel
         {
@@ -73,7 +73,8 @@ public sealed class MainForm : Form
         menuPanel.Controls.Add(CreateMenuButton("Gastos", () => ShowSection(
             "Reporte de Gastos",
             "Consulta por rango de fechas, totales por categoría y detalle histórico de egresos.",
-            _expensesPlaceholderControl)));
+            _expensesControl,
+            () => _expensesControl.LoadReport())));
         menuPanel.Controls.Add(CreateMenuButton("Histórico", () => ShowSection(
             "Histórico Global",
             "Resumen anual por mes con navegación hacia la vista de calendario.",

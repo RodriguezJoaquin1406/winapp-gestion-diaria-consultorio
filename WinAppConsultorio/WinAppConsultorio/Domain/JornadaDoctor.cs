@@ -12,5 +12,11 @@ public sealed class JornadaDoctor
 
     public decimal GananciaConsultorio { get; set; }
 
-    public decimal GananciaTotal => GananciaDoctor + GananciaConsultorio;
+    public decimal GananciaTotal { get; set; }
+
+    public decimal MontoGananciaEfectivo { get; set; }
+    public decimal MontoGananciaTransferencia { get; set; }
+    public Senia? MontoGananciaSenia { get; set; }
+
+
 }

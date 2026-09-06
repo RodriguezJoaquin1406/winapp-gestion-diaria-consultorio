@@ -7,6 +7,7 @@ namespace WinAppConsultorio.Tests;
 public sealed class ConsultorioRepositoryTests : IDisposable
 {
     private readonly string _tempDirectory = Path.Combine(Path.GetTempPath(), $"WinAppConsultorio.RepositoryTests.{Guid.NewGuid():N}");
+    private string _databasePath = string.Empty;
 
     [Fact]
     public void GetDia_ReturnsEmptyDay_WhenNoDataExists()
@@ -214,6 +215,39 @@ public sealed class ConsultorioRepositoryTests : IDisposable
         Assert.Contains(loaded.Gastos, gasto => gasto.Descripcion == "Internet" && !gasto.SeDescuentaCaja);
     }
 
+    [Fact]
+    public void SaveDia_PersistsEditedDoctorTotal_WhenDifferentFromSum()
+    {
+        var repository = CreateRepository();
+        var doctor = repository.AddDoctor("Dra. Editada");
+
+        var dia = new Dia
+        {
+            Fecha = new DateTime(2026, 08, 07),
+            Doctores =
+            [
+                new JornadaDoctor
+                {
+                    Fecha = new DateTime(2026, 08, 07),
+                    DoctorId = doctor.DoctorId,
+                    NombreDoctor = doctor.Nombre,
+                    GananciaDoctor = 150m,
+                    GananciaConsultorio = 100m,
+                    GananciaTotal = 400m
+                }
+            ]
+        };
+
+        repository.SaveDia(dia);
+
+        var loaded = repository.GetDia(dia.Fecha);
+
+        var stored = Assert.Single(loaded.Doctores);
+        Assert.Equal(400m, stored.GananciaTotal);
+        Assert.Equal(150m, stored.GananciaDoctor);
+        Assert.Equal(100m, stored.GananciaConsultorio);
+    }
+
     public void Dispose()
     {
         SqliteConnection.ClearAllPools();
@@ -226,8 +260,186 @@ public sealed class ConsultorioRepositoryTests : IDisposable
 
     private ConsultorioRepository CreateRepository()
     {
-        var databasePath = Path.Combine(_tempDirectory, "data", "consultorio.db");
-        DatabaseInitializer.EnsureCreated(databasePath);
-        return new ConsultorioRepository(databasePath);
+        _databasePath = Path.Combine(_tempDirectory, "data", "consultorio.db");
+        DatabaseInitializer.EnsureCreated(_databasePath);
+        return new ConsultorioRepository(_databasePath);
+    }
+
+    [Fact]
+    public void GetActiveSenias_ReturnsOnlyActiveSenias()
+    {
+        var repository = CreateRepository();
+        InsertSenia("Paciente A", 50m, activa: true);
+        InsertSenia("Paciente B", 80m, activa: false);
+        InsertSenia("Paciente C", 30m, activa: true);
+
+        var senias = repository.GetActiveSenias();
+
+        Assert.Equal(2, senias.Count);
+        Assert.Contains(senias, senia => senia.NombrePaciente == "Paciente A" && senia.Monto == 50m);
+        Assert.Contains(senias, senia => senia.NombrePaciente == "Paciente C" && senia.Monto == 30m);
+        Assert.DoesNotContain(senias, senia => senia.NombrePaciente == "Paciente B");
+    }
+
+    [Fact]
+    public void SaveDia_PersistsPaymentSplit()
+    {
+        var repository = CreateRepository();
+        var doctor = repository.AddDoctor("Dra. Pagos");
+        InsertSenia("Paciente Senia", 40m, activa: true);
+        var senia = Assert.Single(repository.GetActiveSenias());
+
+        var dia = new Dia
+        {
+            Fecha = new DateTime(2026, 08, 07),
+            Doctores =
+            [
+                new JornadaDoctor
+                {
+                    Fecha = new DateTime(2026, 08, 07),
+                    DoctorId = doctor.DoctorId,
+                    NombreDoctor = doctor.Nombre,
+                    GananciaDoctor = 200m,
+                    GananciaConsultorio = 100m,
+                    GananciaTotal = 300m,
+                    MontoGananciaEfectivo = 180m,
+                    MontoGananciaTransferencia = 80m,
+                    MontoGananciaSenia = senia
+                }
+            ]
+        };
+
+        repository.SaveDia(dia);
+
+        var loaded = repository.GetDia(dia.Fecha);
+        var stored = Assert.Single(loaded.Doctores);
+
+        Assert.Equal(180m, stored.MontoGananciaEfectivo);
+        Assert.Equal(80m, stored.MontoGananciaTransferencia);
+        Assert.NotNull(stored.MontoGananciaSenia);
+        Assert.Equal(senia.SeniaId, stored.MontoGananciaSenia!.SeniaId);
+        Assert.Equal(40m, stored.MontoGananciaSenia.Monto);
+    }
+
+    [Fact]
+    public void AddCategory_PersistsActiveCategory()
+    {
+        var repository = CreateRepository();
+        var category = repository.AddCategory("Equipamiento");
+
+        Assert.True(category.CategoriaId > 0);
+        Assert.Equal("Equipamiento", category.Nombre);
+        Assert.True(category.Activo);
+
+        var active = repository.GetActiveCategories();
+        Assert.Contains(active, c => c.CategoriaId == category.CategoriaId && c.Nombre == "Equipamiento");
+    }
+
+    [Fact]
+    public void UpdateCategory_ChangesNameSuccessfully()
+    {
+        var repository = CreateRepository();
+        var category = repository.AddCategory("Varios");
+
+        repository.UpdateCategory(category.CategoriaId, "Gastos Varios");
+
+        var all = repository.GetAllCategories();
+        var updated = Assert.Single(all, c => c.CategoriaId == category.CategoriaId);
+        Assert.Equal("Gastos Varios", updated.Nombre);
+    }
+
+    [Fact]
+    public void DeactivateCategory_ExcludesFromActiveCategories()
+    {
+        var repository = CreateRepository();
+        var category = repository.AddCategory("Temporal");
+
+        repository.DeactivateCategory(category.CategoriaId);
+
+        var active = repository.GetActiveCategories();
+        Assert.DoesNotContain(active, c => c.CategoriaId == category.CategoriaId);
+
+        var all = repository.GetAllCategories();
+        var deactivated = Assert.Single(all, c => c.CategoriaId == category.CategoriaId);
+        Assert.False(deactivated.Activo);
+    }
+
+    [Fact]
+    public void GetExpensesByDateRange_ReturnsExpensesWithinRange()
+    {
+        var repository = CreateRepository();
+        var categories = repository.GetActiveCategories();
+        var materiales = Assert.Single(categories, c => c.Nombre == "Materiales");
+        var servicios = Assert.Single(categories, c => c.Nombre == "Servicios");
+
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 01),
+            Gastos = [new GastoJornada { Fecha = new DateTime(2026, 08, 01), CategoriaId = materiales.CategoriaId, Descripcion = "Algodón", Monto = 50m }]
+        });
+
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 15),
+            Gastos = [new GastoJornada { Fecha = new DateTime(2026, 08, 15), CategoriaId = servicios.CategoriaId, Descripcion = "Luz", Monto = 120m }]
+        });
+
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 30),
+            Gastos = [new GastoJornada { Fecha = new DateTime(2026, 08, 30), CategoriaId = materiales.CategoriaId, Descripcion = "Guantes", Monto = 40m }]
+        });
+
+        var results = repository.GetExpensesByDateRange(new DateTime(2026, 08, 01), new DateTime(2026, 08, 20));
+
+        Assert.Equal(2, results.Count);
+        Assert.Contains(results, g => g.Descripcion == "Algodón" && g.NombreCategoria == "Materiales" && g.Monto == 50m);
+        Assert.Contains(results, g => g.Descripcion == "Luz" && g.NombreCategoria == "Servicios" && g.Monto == 120m);
+        Assert.DoesNotContain(results, g => g.Descripcion == "Guantes");
+    }
+
+    [Fact]
+    public void GetExpenseTotalsByCategory_GroupsAndCalculatesSums()
+    {
+        var repository = CreateRepository();
+        var categories = repository.GetActiveCategories();
+        var materiales = Assert.Single(categories, c => c.Nombre == "Materiales");
+        var servicios = Assert.Single(categories, c => c.Nombre == "Servicios");
+
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 05),
+            Gastos =
+            [
+                new GastoJornada { Fecha = new DateTime(2026, 08, 05), CategoriaId = materiales.CategoriaId, Descripcion = "Gasto 1", Monto = 100m },
+                new GastoJornada { Fecha = new DateTime(2026, 08, 05), CategoriaId = materiales.CategoriaId, Descripcion = "Gasto 2", Monto = 50m },
+                new GastoJornada { Fecha = new DateTime(2026, 08, 05), CategoriaId = servicios.CategoriaId, Descripcion = "Gasto 3", Monto = 80m }
+            ]
+        });
+
+        var totals = repository.GetExpenseTotalsByCategory(new DateTime(2026, 08, 01), new DateTime(2026, 08, 31));
+
+        var matTotal = Assert.Single(totals, t => t.NombreCategoria == "Materiales");
+        Assert.Equal(150m, matTotal.TotalMonto);
+        Assert.Equal(2, matTotal.CantidadGastos);
+
+        var servTotal = Assert.Single(totals, t => t.NombreCategoria == "Servicios");
+        Assert.Equal(80m, servTotal.TotalMonto);
+        Assert.Equal(1, servTotal.CantidadGastos);
+    }
+
+    private void InsertSenia(string nombrePaciente, decimal monto, bool activa)
+    {
+        using var connection = new SqliteConnection($"Data Source={_databasePath}");
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+INSERT INTO Senia (FechaIngreso, FechaEgreso, Monto, NombrePaciente, Notas, Activo)
+VALUES ('2026-01-01', '2026-01-02', $monto, $nombre, '', $activa);
+";
+        command.Parameters.AddWithValue("$monto", monto);
+        command.Parameters.AddWithValue("$nombre", nombrePaciente);
+        command.Parameters.AddWithValue("$activa", activa ? 1 : 0);
+        command.ExecuteNonQuery();
     }
 }

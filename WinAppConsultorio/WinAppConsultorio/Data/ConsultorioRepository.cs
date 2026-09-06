@@ -52,6 +52,72 @@ WHERE DoctorId = $doctorId;
         command.ExecuteNonQuery();
     }
 
+    public CategoriaGasto AddCategory(string nombre)
+    {
+        var normalizedName = NormalizeName(nombre);
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+INSERT INTO CategoriaGasto (Nombre, Activo)
+VALUES ($nombre, 1);
+
+SELECT last_insert_rowid();
+";
+        command.Parameters.AddWithValue("$nombre", normalizedName);
+
+        var categoriaId = Convert.ToInt32(command.ExecuteScalar());
+
+        return new CategoriaGasto
+        {
+            CategoriaId = categoriaId,
+            Nombre = normalizedName,
+            Activo = true
+        };
+    }
+
+    public void UpdateCategory(int categoriaId, string nuevoNombre)
+    {
+        var normalizedName = NormalizeName(nuevoNombre);
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+UPDATE CategoriaGasto
+SET Nombre = $nombre
+WHERE CategoriaId = $categoriaId;
+";
+        command.Parameters.AddWithValue("$nombre", normalizedName);
+        command.Parameters.AddWithValue("$categoriaId", categoriaId);
+        command.ExecuteNonQuery();
+    }
+
+    public void DeactivateCategory(int categoriaId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+UPDATE CategoriaGasto
+SET Activo = 0
+WHERE CategoriaId = $categoriaId;
+";
+        command.Parameters.AddWithValue("$categoriaId", categoriaId);
+        command.ExecuteNonQuery();
+    }
+
+    public List<CategoriaGasto> GetAllCategories()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT CategoriaId, Nombre, Activo
+FROM CategoriaGasto
+ORDER BY Activo DESC, Nombre;
+";
+
+        return ReadCategories(command);
+    }
+
     public List<CategoriaGasto> GetActiveCategories()
     {
         using var connection = OpenConnection();
@@ -66,6 +132,76 @@ ORDER BY Nombre;
         return ReadCategories(command);
     }
 
+    public List<GastoJornada> GetExpensesByDateRange(DateTime fromDate, DateTime toDate)
+    {
+        var startDateText = ToDateText(fromDate.Date);
+        var endDateText = ToDateText(toDate.Date);
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT g.GastoId, g.Fecha, g.CategoriaId, c.Nombre, g.Descripcion, g.Monto, g.SeDescuentaCaja
+FROM GastoJornada g
+INNER JOIN CategoriaGasto c ON c.CategoriaId = g.CategoriaId
+WHERE g.Fecha >= $startDate AND g.Fecha <= $endDate
+ORDER BY g.Fecha DESC, g.GastoId DESC;
+";
+        command.Parameters.AddWithValue("$startDate", startDateText);
+        command.Parameters.AddWithValue("$endDate", endDateText);
+
+        var expenses = new List<GastoJornada>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            expenses.Add(new GastoJornada
+            {
+                GastoId = reader.GetInt32(0),
+                Fecha = FromDateText(reader.GetString(1)),
+                CategoriaId = reader.GetInt32(2),
+                NombreCategoria = reader.GetString(3),
+                Descripcion = reader.GetString(4),
+                Monto = reader.GetDecimal(5),
+                SeDescuentaCaja = reader.GetInt32(6) == 1
+            });
+        }
+
+        return expenses;
+    }
+
+    public List<ResumenCategoriaGasto> GetExpenseTotalsByCategory(DateTime fromDate, DateTime toDate)
+    {
+        var startDateText = ToDateText(fromDate.Date);
+        var endDateText = ToDateText(toDate.Date);
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT c.CategoriaId, c.Nombre, COALESCE(SUM(g.Monto), 0), COUNT(g.GastoId)
+FROM CategoriaGasto c
+INNER JOIN GastoJornada g ON g.CategoriaId = c.CategoriaId
+WHERE g.Fecha >= $startDate AND g.Fecha <= $endDate
+GROUP BY c.CategoriaId, c.Nombre
+ORDER BY SUM(g.Monto) DESC, c.Nombre;
+";
+        command.Parameters.AddWithValue("$startDate", startDateText);
+        command.Parameters.AddWithValue("$endDate", endDateText);
+
+        var totals = new List<ResumenCategoriaGasto>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            totals.Add(new ResumenCategoriaGasto
+            {
+                CategoriaId = reader.GetInt32(0),
+                NombreCategoria = reader.GetString(1),
+                TotalMonto = reader.GetDecimal(2),
+                CantidadGastos = reader.GetInt32(3)
+            });
+        }
+
+        return totals;
+    }
+
     public List<Doctor> GetActiveDoctors()
     {
         using var connection = OpenConnection();
@@ -78,6 +214,37 @@ ORDER BY Nombre;
 ";
 
         return ReadDoctors(command);
+    }
+
+    public List<Senia> GetActiveSenias()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT SeniaId, Monto, FechaIngreso, FechaEgreso, NombrePaciente, Notas, Activo
+FROM Senia
+WHERE Activo = 1
+ORDER BY NombrePaciente;
+";
+
+        var senias = new List<Senia>();
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            senias.Add(new Senia
+            {
+                SeniaId = reader.GetInt32(0),
+                Monto = reader.GetDecimal(1),
+                FechaIngreso = DateTime.Parse(reader.GetString(2)),
+                FechaEgreso = DateTime.Parse(reader.GetString(3)),
+                NombrePaciente = reader.GetString(4),
+                Notas = reader.GetString(5),
+                Activa = reader.GetInt32(6) == 1
+            });
+        }
+
+        return senias;
     }
 
     public Dia GetDia(DateTime fecha)
@@ -191,13 +358,18 @@ ON CONFLICT(Fecha) DO UPDATE SET Notas = excluded.Notas;
             using var insertDoctorCommand = connection.CreateCommand();
             insertDoctorCommand.Transaction = transaction;
             insertDoctorCommand.CommandText = @"
-INSERT INTO JornadaDoctor (Fecha, DoctorId, GananciaDoctor, GananciaConsultorio)
-VALUES ($fecha, $doctorId, $gananciaDoctor, $gananciaConsultorio);
+INSERT INTO JornadaDoctor (Fecha, DoctorId, GananciaDoctor, GananciaConsultorio, GananciaTotal, MontoGananciaEfectivo, MontoGananciaTransferencia, SeniaId, MontoSenia)
+VALUES ($fecha, $doctorId, $gananciaDoctor, $gananciaConsultorio, $gananciaTotal, $montoEfectivo, $montoTransferencia, $seniaId, $montoSenia);
 ";
             insertDoctorCommand.Parameters.AddWithValue("$fecha", dateText);
             insertDoctorCommand.Parameters.AddWithValue("$doctorId", doctor.DoctorId);
             insertDoctorCommand.Parameters.AddWithValue("$gananciaDoctor", doctor.GananciaDoctor);
             insertDoctorCommand.Parameters.AddWithValue("$gananciaConsultorio", doctor.GananciaConsultorio);
+            insertDoctorCommand.Parameters.AddWithValue("$gananciaTotal", doctor.GananciaTotal);
+            insertDoctorCommand.Parameters.AddWithValue("$montoEfectivo", doctor.MontoGananciaEfectivo);
+            insertDoctorCommand.Parameters.AddWithValue("$montoTransferencia", doctor.MontoGananciaTransferencia);
+            insertDoctorCommand.Parameters.AddWithValue("$seniaId", (object?)doctor.MontoGananciaSenia?.SeniaId ?? DBNull.Value);
+            insertDoctorCommand.Parameters.AddWithValue("$montoSenia", doctor.MontoGananciaSenia?.Monto ?? 0m);
             insertDoctorCommand.ExecuteNonQuery();
         }
 
@@ -289,7 +461,8 @@ VALUES ($fecha, $categoriaId, $descripcion, $monto, $seDescuentaCaja);
     {
         using var command = connection.CreateCommand();
         command.CommandText = @"
-SELECT jd.Fecha, jd.DoctorId, d.Nombre, jd.GananciaDoctor, jd.GananciaConsultorio
+SELECT jd.Fecha, jd.DoctorId, d.Nombre, jd.GananciaDoctor, jd.GananciaConsultorio, jd.GananciaTotal,
+       jd.MontoGananciaEfectivo, jd.MontoGananciaTransferencia, jd.SeniaId, jd.MontoSenia
 FROM JornadaDoctor jd
 INNER JOIN Doctor d ON d.DoctorId = jd.DoctorId
 WHERE jd.Fecha = $fecha
@@ -302,13 +475,24 @@ ORDER BY d.Nombre;
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
+            var gananciaDoctor = reader.GetDecimal(3);
+            var gananciaConsultorio = reader.GetDecimal(4);
+            var gananciaTotal = reader.GetDecimal(5);
+            var seniaId = reader.IsDBNull(8) ? (int?)null : reader.GetInt32(8);
+
             doctors.Add(new JornadaDoctor
             {
                 Fecha = FromDateText(reader.GetString(0)),
                 DoctorId = reader.GetInt32(1),
                 NombreDoctor = reader.GetString(2),
-                GananciaDoctor = reader.GetDecimal(3),
-                GananciaConsultorio = reader.GetDecimal(4)
+                GananciaDoctor = gananciaDoctor,
+                GananciaConsultorio = gananciaConsultorio,
+                GananciaTotal = gananciaTotal == 0 ? gananciaDoctor + gananciaConsultorio : gananciaTotal,
+                MontoGananciaEfectivo = reader.GetDecimal(6),
+                MontoGananciaTransferencia = reader.GetDecimal(7),
+                MontoGananciaSenia = seniaId.HasValue
+                    ? new Senia { SeniaId = seniaId.Value, Monto = reader.GetDecimal(9) }
+                    : null
             });
         }
 

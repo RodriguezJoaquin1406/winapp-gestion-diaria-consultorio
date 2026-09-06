@@ -1,7 +1,7 @@
 ﻿
 namespace WinAppConsultorio.Domain
 {
-    internal class Senia
+    public sealed class Senia
     {
         public Senia() { }
 
@@ -16,7 +16,9 @@ namespace WinAppConsultorio.Domain
         public string NombrePaciente { get; set; } = string.Empty;
 
         public string Notas { get; set; } = string.Empty;
+
         public bool Activa { get; set; } = false;
 
+        public override string ToString() => $"{NombrePaciente} (${Monto:0.00})";
     }
 }

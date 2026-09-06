@@ -70,6 +70,11 @@ CREATE TABLE IF NOT EXISTS Senia (
         command.ExecuteNonQuery();
 
         EnsureColumn(connection, "GastoJornada", "SeDescuentaCaja", "INTEGER NOT NULL DEFAULT 0 CHECK (SeDescuentaCaja IN (0, 1))");
+        EnsureColumn(connection, "JornadaDoctor", "GananciaTotal", "REAL NOT NULL DEFAULT 0 CHECK (GananciaTotal >= 0)");
+        EnsureColumn(connection, "JornadaDoctor", "MontoGananciaEfectivo", "REAL NOT NULL DEFAULT 0 CHECK (MontoGananciaEfectivo >= 0)");
+        EnsureColumn(connection, "JornadaDoctor", "MontoGananciaTransferencia", "REAL NOT NULL DEFAULT 0 CHECK (MontoGananciaTransferencia >= 0)");
+        EnsureColumn(connection, "JornadaDoctor", "SeniaId", "INTEGER");
+        EnsureColumn(connection, "JornadaDoctor", "MontoSenia", "REAL NOT NULL DEFAULT 0 CHECK (MontoSenia >= 0)");
 
         SeedCategory(connection, "Materiales");
         SeedCategory(connection, "Servicios");

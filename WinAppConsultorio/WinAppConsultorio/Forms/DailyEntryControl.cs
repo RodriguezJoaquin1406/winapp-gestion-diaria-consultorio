@@ -21,12 +21,17 @@ public sealed class DailyEntryControl : UserControl
     private readonly Label _totalsLabel;
     private readonly List<CategoriaGasto> _activeCategories = [];
     private readonly List<Doctor> _activeDoctors = [];
+    private readonly List<Senia> _activeSenias = [];
     private readonly List<GastoJornada> _expenseEntries = [];
     private readonly List<JornadaDoctor> _doctorEntries = [];
     private readonly ListView _doctorsListView;
     private readonly ListView _expensesListView;
     private readonly NumericUpDown _clinicGainNumeric;
     private readonly NumericUpDown _doctorGainNumeric;
+    private readonly NumericUpDown _doctorTotalNumeric;
+    private readonly NumericUpDown _cashNumeric;
+    private readonly NumericUpDown _transferNumeric;
+    private readonly ComboBox _seniaComboBox;
     private readonly NumericUpDown _expenseAmountNumeric;
     private readonly TextBox _descriptionTextBox;
     private readonly TextBox _notesTextBox;
@@ -61,8 +66,25 @@ public sealed class DailyEntryControl : UserControl
             Width = 220
         };
 
-        _doctorGainNumeric = CreateMoneyInput();
-        _clinicGainNumeric = CreateMoneyInput();
+        _doctorGainNumeric = CreateMoneyInput(showArrows: false);
+        _clinicGainNumeric = CreateMoneyInput(showArrows: false);
+
+        _doctorTotalNumeric = CreateMoneyInput(showArrows: true);
+        _doctorTotalNumeric.BackColor = Color.FromArgb(255, 249, 219);
+        _doctorTotalNumeric.Font = new Font(_doctorTotalNumeric.Font, FontStyle.Bold);
+        _doctorTotalNumeric.Width = 130;
+
+        _doctorGainNumeric.ValueChanged += UpdateDoctorTotalFromGains;
+        _clinicGainNumeric.ValueChanged += UpdateDoctorTotalFromGains;
+
+        _cashNumeric = CreateMoneyInput(showArrows: false);
+        _transferNumeric = CreateMoneyInput(showArrows: false);
+
+        _seniaComboBox = new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList,
+            Width = 240
+        };
 
         _addDoctorButton = new Button
         {
@@ -183,6 +205,8 @@ public sealed class DailyEntryControl : UserControl
         _activeDoctors.AddRange(_repository.GetActiveDoctors());
         _activeCategories.Clear();
         _activeCategories.AddRange(_repository.GetActiveCategories());
+        _activeSenias.Clear();
+        _activeSenias.AddRange(_repository.GetActiveSenias());
 
         // Asegurar que DisplayMember/ValueMember estén definidos antes de asignar DataSource
         _doctorComboBox.BeginUpdate();
@@ -200,6 +224,12 @@ public sealed class DailyEntryControl : UserControl
         _categoryComboBox.DataSource = _activeCategories;
         _categoryComboBox.SelectedIndex = -1;
         _categoryComboBox.EndUpdate();
+
+        _seniaComboBox.BeginUpdate();
+        _seniaComboBox.DataSource = null;
+        _seniaComboBox.DataSource = _activeSenias;
+        _seniaComboBox.SelectedIndex = -1;
+        _seniaComboBox.EndUpdate();
 
         var hasDoctors = _activeDoctors.Count > 0;
         _addDoctorButton.Enabled = hasDoctors;
@@ -245,21 +275,36 @@ public sealed class DailyEntryControl : UserControl
             return;
         }
 
+        var selectedSenia = _seniaComboBox.SelectedItem as Senia;
+
         var entry = new JornadaDoctor
         {
             Fecha = _datePicker.Value.Date,
             DoctorId = doctor.DoctorId,
             NombreDoctor = doctor.Nombre,
             GananciaDoctor = _doctorGainNumeric.Value,
-            GananciaConsultorio = _clinicGainNumeric.Value
+            GananciaConsultorio = _clinicGainNumeric.Value,
+            GananciaTotal = _doctorTotalNumeric.Value,
+            MontoGananciaEfectivo = _cashNumeric.Value,
+            MontoGananciaTransferencia = _transferNumeric.Value,
+            MontoGananciaSenia = selectedSenia
         };
 
         _doctorEntries.Add(entry);
         AddDoctorItem(entry);
         _doctorGainNumeric.Value = 0;
         _clinicGainNumeric.Value = 0;
+        _doctorTotalNumeric.Value = 0;
+        _cashNumeric.Value = 0;
+        _transferNumeric.Value = 0;
+        _seniaComboBox.SelectedIndex = -1;
         UpdateTotals();
         ShowStatus("Doctor agregado a la jornada.", Color.SeaGreen);
+    }
+
+    private void UpdateDoctorTotalFromGains(object? sender, EventArgs e)
+    {
+        _doctorTotalNumeric.Value = _doctorGainNumeric.Value + _clinicGainNumeric.Value;
     }
 
     private void AddDoctorItem(JornadaDoctor entry)
@@ -360,19 +405,20 @@ public sealed class DailyEntryControl : UserControl
         var groupBox = new GroupBox
         {
             Dock = DockStyle.Fill,
-            Text = "Doctores Activos"
+            Text = "Doctores del dia"
         };
 
         var layout = new TableLayoutPanel
         {
             ColumnCount = 1,
             Dock = DockStyle.Fill,
-            RowCount = 4,
+            RowCount = 5,
             Padding = new Padding(8)
         };
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 45F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 55F));
         layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
         var inputPanel = new TableLayoutPanel
@@ -396,6 +442,7 @@ public sealed class DailyEntryControl : UserControl
         inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 12, 0), Text = "G. Consultorio:" }, 0, 2);
         inputPanel.Controls.Add(_clinicGainNumeric, 1, 2);
         inputPanel.Controls.Add(_addDoctorButton, 1, 3);
+        layout.Controls.Add(BuildPaymentMethodsSection(), 0, 2);
 
         var actionPanel = new FlowLayoutPanel
         {
@@ -407,8 +454,53 @@ public sealed class DailyEntryControl : UserControl
 
         layout.Controls.Add(inputPanel, 0, 0);
         layout.Controls.Add(_doctorHintLabel, 0, 1);
-        layout.Controls.Add(_doctorsListView, 0, 2);
-        layout.Controls.Add(actionPanel, 0, 3);
+        layout.Controls.Add(_doctorsListView, 0, 3);
+        layout.Controls.Add(actionPanel, 0, 4);
+
+        groupBox.Controls.Add(layout);
+        return groupBox;
+    }
+
+    private Control BuildPaymentMethodsSection()
+    {
+        var groupBox = new GroupBox
+        {
+            Dock = DockStyle.Fill,
+            Text = "Metodos de pago"
+        };
+
+        var layout = new TableLayoutPanel
+        {
+            ColumnCount = 2,
+            Dock = DockStyle.Fill,
+            Padding = new Padding(8),
+            RowCount = 4
+        };
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+        for (var row = 0; row < 4; row++)
+        {
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        }
+
+        var totalLabel = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+            Margin = new Padding(3, 8, 12, 0),
+            Text = "Total del Doctor:"
+        };
+        layout.Controls.Add(totalLabel, 0, 0);
+        layout.Controls.Add(_doctorTotalNumeric, 1, 0);
+
+        layout.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 8, 12, 0), Text = "Efectivo:" }, 0, 1);
+        layout.Controls.Add(_cashNumeric, 1, 1);
+
+        layout.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 8, 12, 0), Text = "Transferencia:" }, 0, 2);
+        layout.Controls.Add(_transferNumeric, 1, 2);
+
+        layout.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 8, 12, 0), Text = "Seña:" }, 0, 3);
+        layout.Controls.Add(_seniaComboBox, 1, 3);
 
         groupBox.Controls.Add(layout);
         return groupBox;
@@ -590,7 +682,11 @@ public sealed class DailyEntryControl : UserControl
                     DoctorId = entry.DoctorId,
                     NombreDoctor = entry.NombreDoctor,
                     GananciaDoctor = entry.GananciaDoctor,
-                    GananciaConsultorio = entry.GananciaConsultorio
+                    GananciaConsultorio = entry.GananciaConsultorio,
+                    GananciaTotal = entry.GananciaTotal,
+                    MontoGananciaEfectivo = entry.MontoGananciaEfectivo,
+                    MontoGananciaTransferencia = entry.MontoGananciaTransferencia,
+                    MontoGananciaSenia = entry.MontoGananciaSenia
                 })
                 .ToList(),
             Gastos = _expenseEntries
@@ -624,7 +720,11 @@ public sealed class DailyEntryControl : UserControl
             DoctorId = entry.DoctorId,
             NombreDoctor = entry.NombreDoctor,
             GananciaDoctor = entry.GananciaDoctor,
-            GananciaConsultorio = entry.GananciaConsultorio
+            GananciaConsultorio = entry.GananciaConsultorio,
+            GananciaTotal = entry.GananciaTotal,
+            MontoGananciaEfectivo = entry.MontoGananciaEfectivo,
+            MontoGananciaTransferencia = entry.MontoGananciaTransferencia,
+            MontoGananciaSenia = entry.MontoGananciaSenia
         }));
 
         _expenseEntries.Clear();

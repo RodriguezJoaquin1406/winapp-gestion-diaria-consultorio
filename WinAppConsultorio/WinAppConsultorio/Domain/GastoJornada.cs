@@ -8,6 +8,8 @@ public sealed class GastoJornada
 
     public int CategoriaId { get; set; }
 
+    public string NombreCategoria { get; set; } = string.Empty;
+
     public string Descripcion { get; set; } = string.Empty;
 
     public decimal Monto { get; set; }

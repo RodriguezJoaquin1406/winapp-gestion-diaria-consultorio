@@ -8,15 +8,16 @@ public sealed class DomainModelTests
     private static readonly Assembly AppAssembly = Assembly.Load("WinAppConsultorio");
 
     [Fact]
-    public void JornadaDoctorGananciaTotal_SumsDoctorAndClinicAmounts()
+    public void JornadaDoctorGananciaTotal_StoresAssignedValue()
     {
         var jornadaDoctorType = GetRequiredType("WinAppConsultorio.Domain.JornadaDoctor");
         var jornadaDoctor = CreateInstance(jornadaDoctorType);
 
         SetProperty(jornadaDoctorType, jornadaDoctor, "GananciaDoctor", 125.50m);
         SetProperty(jornadaDoctorType, jornadaDoctor, "GananciaConsultorio", 74.50m);
+        SetProperty(jornadaDoctorType, jornadaDoctor, "GananciaTotal", 300m);
 
-        Assert.Equal(200m, GetDecimalProperty(jornadaDoctorType, jornadaDoctor, "GananciaTotal"));
+        Assert.Equal(300m, GetDecimalProperty(jornadaDoctorType, jornadaDoctor, "GananciaTotal"));
     }
 
     [Fact]
@@ -29,10 +30,8 @@ public sealed class DomainModelTests
         var firstDoctor = CreateInstance(jornadaDoctorType);
         var secondDoctor = CreateInstance(jornadaDoctorType);
 
-        SetProperty(jornadaDoctorType, firstDoctor, "GananciaDoctor", 100m);
-        SetProperty(jornadaDoctorType, firstDoctor, "GananciaConsultorio", 50m);
-        SetProperty(jornadaDoctorType, secondDoctor, "GananciaDoctor", 80m);
-        SetProperty(jornadaDoctorType, secondDoctor, "GananciaConsultorio", 20m);
+        SetProperty(jornadaDoctorType, firstDoctor, "GananciaTotal", 150m);
+        SetProperty(jornadaDoctorType, secondDoctor, "GananciaTotal", 100m);
 
         SetProperty(diaType, dia, "Doctores", CreateList(jornadaDoctorType, firstDoctor, secondDoctor));
 
