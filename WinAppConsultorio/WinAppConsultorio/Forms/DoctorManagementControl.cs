@@ -5,76 +5,93 @@ namespace WinAppConsultorio.Forms;
 
 public sealed class DoctorManagementControl : UserControl
 {
-    private readonly Action _onDoctorsChanged;
+    private readonly Action? _onDoctorsChanged;
     private readonly ConsultorioRepository _repository;
-    private readonly Button _addButton;
-    private readonly Button _deactivateButton;
-    private readonly ListView _doctorsListView;
-    private readonly Label _statusLabel;
-    private readonly TextBox _nameTextBox;
+    private readonly Button _manageDoctorsButton;
+    private readonly Button _refreshButton;
+    private readonly Label _summaryLabel;
+    private readonly FlowLayoutPanel _cardsPanel;
 
-    public DoctorManagementControl(ConsultorioRepository repository, Action onDoctorsChanged)
+    public DoctorManagementControl(ConsultorioRepository repository, Action? onDoctorsChanged = null)
     {
         _repository = repository;
         _onDoctorsChanged = onDoctorsChanged;
         Dock = DockStyle.Fill;
 
-        _nameTextBox = new TextBox
-        {
-            Width = 260
-        };
-
-        _addButton = new Button
+        _manageDoctorsButton = new Button
         {
             AutoSize = true,
-            Text = "Agregar Doctor"
+            Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+            Text = "Administrar Doctores..."
         };
-        _addButton.Click += (_, _) => AddDoctor();
+        _manageDoctorsButton.Click += (_, _) => OpenDoctorManagement();
 
-        _deactivateButton = new Button
+        _refreshButton = new Button
         {
             AutoSize = true,
-            Text = "Desactivar Seleccionado"
+            Text = "Actualizar"
         };
-        _deactivateButton.Click += (_, _) => DeactivateSelectedDoctor();
+        _refreshButton.Click += (_, _) => ReloadDoctorCards();
 
-        _doctorsListView = new ListView
+        _summaryLabel = new Label
         {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(32, 34, 43),
+            Anchor = AnchorStyles.Left
+        };
+
+        _cardsPanel = new FlowLayoutPanel
+        {
+            AutoScroll = true,
             Dock = DockStyle.Fill,
-            FullRowSelect = true,
-            GridLines = true,
-            HideSelection = false,
-            MultiSelect = false,
-            View = View.Details
-        };
-        _doctorsListView.Columns.Add("Doctor", 280);
-        _doctorsListView.Columns.Add("Estado", 100);
-
-        _statusLabel = new Label
-        {
-            AutoSize = true,
-            ForeColor = Color.DimGray
+            FlowDirection = FlowDirection.LeftToRight,
+            Padding = new Padding(4),
+            WrapContents = true
         };
 
         Controls.Add(BuildLayout());
-        ReloadDoctors();
+        ReloadDoctorCards();
     }
 
-    private void AddDoctor()
+    public void ReloadDoctorCards()
     {
-        try
-        {
-            _repository.AddDoctor(_nameTextBox.Text);
-            _nameTextBox.Clear();
-            ReloadDoctors();
-            _onDoctorsChanged();
-            ShowStatus("Doctor agregado correctamente.", Color.SeaGreen);
+        _cardsPanel.SuspendLayout();
+        _cardsPanel.Controls.Clear();
 
-        }
-        catch (Exception exception)
+        var stats = _repository.GetDoctorStatistics();
+        var totalDias = 0;
+        var totalDoctorGain = 0m;
+        var totalClinicGain = 0m;
+
+        if (stats.Count == 0)
         {
-            ShowStatus(exception.Message, Color.Firebrick);
+            var emptyLabel = new Label
+            {
+                AutoSize = true,
+                Font = new Font("Segoe UI", 11F, FontStyle.Italic),
+                ForeColor = Color.Gray,
+                Margin = new Padding(12),
+                Text = "No hay doctores activos registrados. Haga clic en 'Administrar Doctores...' para agregar uno."
+            };
+            _cardsPanel.Controls.Add(emptyLabel);
         }
+        else
+        {
+            foreach (var doc in stats)
+            {
+                totalDias += doc.DiasTrabajados;
+                totalDoctorGain += doc.TotalGananciaDoctor;
+                totalClinicGain += doc.TotalGananciaConsultorio;
+
+                _cardsPanel.Controls.Add(CreateDoctorCard(doc));
+            }
+        }
+
+        var totalRecaudado = totalDoctorGain + totalClinicGain;
+        _summaryLabel.Text = $"Doctores Activos: {stats.Count}   |   Total Días Laborados: {totalDias}   |   Ganancia Consultorio: ${totalClinicGain:N2}   |   Total Recaudado: ${totalRecaudado:N2}";
+
+        _cardsPanel.ResumeLayout(true);
     }
 
     private Control BuildLayout()
@@ -86,66 +103,119 @@ public sealed class DoctorManagementControl : UserControl
             RowCount = 3
         };
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
         root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
 
-        var inputPanel = new FlowLayoutPanel
+        var headerFlow = new FlowLayoutPanel
         {
             AutoSize = true,
             Dock = DockStyle.Fill,
-            WrapContents = true
+            FlowDirection = FlowDirection.LeftToRight,
+            Margin = new Padding(0, 0, 0, 8),
+            WrapContents = false
         };
-        inputPanel.Controls.Add(new Label { AutoSize = true, Margin = new Padding(3, 10, 3, 0), Text = "Nombre" });
-        inputPanel.Controls.Add(_nameTextBox);
-        inputPanel.Controls.Add(_addButton);
-        inputPanel.Controls.Add(_deactivateButton);
+        headerFlow.Controls.Add(_manageDoctorsButton);
+        headerFlow.Controls.Add(_refreshButton);
 
-        root.Controls.Add(inputPanel, 0, 0);
-        root.Controls.Add(_doctorsListView, 0, 1);
-        root.Controls.Add(_statusLabel, 0, 2);
+        var summaryContainer = new Panel
+        {
+            AutoSize = true,
+            Dock = DockStyle.Fill,
+            Padding = new Padding(8),
+            BackColor = Color.FromArgb(240, 244, 248),
+            Margin = new Padding(0, 0, 0, 8)
+        };
+        summaryContainer.Controls.Add(_summaryLabel);
+
+        root.Controls.Add(headerFlow, 0, 0);
+        root.Controls.Add(summaryContainer, 0, 1);
+        root.Controls.Add(_cardsPanel, 0, 2);
 
         return root;
     }
 
-    private void DeactivateSelectedDoctor()
+    private Control CreateDoctorCard(DoctorEstadistica doctor)
     {
-        if (_doctorsListView.SelectedItems.Count == 0)
+        var card = new Panel
         {
-            ShowStatus("Seleccioná un doctor para desactivarlo.", Color.Firebrick);
-            return;
-        }
+            BackColor = Color.White,
+            BorderStyle = BorderStyle.FixedSingle,
+            Margin = new Padding(8),
+            Padding = new Padding(12),
+            Size = new Size(290, 180)
+        };
 
-        var selectedItem = _doctorsListView.SelectedItems[0];
-        if (selectedItem.Tag is not Doctor doctor)
+        var layout = new TableLayoutPanel
         {
-            ShowStatus("No se pudo leer el doctor seleccionado.", Color.Firebrick);
-            return;
-        }
+            ColumnCount = 1,
+            Dock = DockStyle.Fill,
+            RowCount = 5
+        };
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 25F));
 
-        _repository.DeactivateDoctor(doctor.DoctorId);
-        ReloadDoctors();
-        _onDoctorsChanged();
-        ShowStatus("Doctor desactivado correctamente.", Color.SeaGreen);
+        var nameLabel = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 11.5F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(24, 90, 188),
+            Text = doctor.Nombre,
+            Margin = new Padding(0, 0, 0, 6)
+        };
+
+        var daysLabel = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9.5F),
+            ForeColor = Color.FromArgb(60, 64, 67),
+            Text = $"Días trabajados: {doctor.DiasTrabajados}"
+        };
+
+        var docGainLabel = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9.5F),
+            ForeColor = Color.FromArgb(60, 64, 67),
+            Text = $"Ganancia Doctor: ${doctor.TotalGananciaDoctor:N2}"
+        };
+
+        var clinicGainLabel = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 9.5F),
+            ForeColor = Color.FromArgb(60, 64, 67),
+            Text = $"Ganancia Consultorio: ${doctor.TotalGananciaConsultorio:N2}"
+        };
+
+        var totalLabel = new Label
+        {
+            AutoSize = true,
+            Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+            ForeColor = Color.FromArgb(19, 115, 51),
+            Text = $"Total Recaudado: ${doctor.TotalRecaudado:N2}"
+        };
+
+        layout.Controls.Add(nameLabel, 0, 0);
+        layout.Controls.Add(daysLabel, 0, 1);
+        layout.Controls.Add(docGainLabel, 0, 2);
+        layout.Controls.Add(clinicGainLabel, 0, 3);
+        layout.Controls.Add(totalLabel, 0, 4);
+
+        card.Controls.Add(layout);
+        return card;
     }
 
-    private void ReloadDoctors()
+    private void OpenDoctorManagement()
     {
-        _doctorsListView.Items.Clear();
-
-        foreach (var doctor in _repository.GetAllDoctors())
+        using var form = new DoctorManagementForm(_repository, () =>
         {
-            var item = new ListViewItem(doctor.Nombre)
-            {
-                Tag = doctor
-            };
-            item.SubItems.Add(doctor.Activo ? "Activo" : "Inactivo");
-            _doctorsListView.Items.Add(item);
-        }
-    }
-
-    private void ShowStatus(string message, Color color)
-    {
-        _statusLabel.ForeColor = color;
-        _statusLabel.Text = message;
+            ReloadDoctorCards();
+            _onDoctorsChanged?.Invoke();
+        });
+        form.ShowDialog(this);
+        ReloadDoctorCards();
     }
 }

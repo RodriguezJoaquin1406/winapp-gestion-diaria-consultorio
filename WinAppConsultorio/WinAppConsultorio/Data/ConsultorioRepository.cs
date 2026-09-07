@@ -52,6 +52,73 @@ WHERE DoctorId = $doctorId;
         command.ExecuteNonQuery();
     }
 
+    public void UpdateDoctor(int doctorId, string nombre)
+    {
+        var normalizedName = NormalizeName(nombre);
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+UPDATE Doctor
+SET Nombre = $nombre
+WHERE DoctorId = $doctorId;
+";
+        command.Parameters.AddWithValue("$nombre", normalizedName);
+        command.Parameters.AddWithValue("$doctorId", doctorId);
+        command.ExecuteNonQuery();
+    }
+
+    public void ReactivateDoctor(int doctorId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+UPDATE Doctor
+SET Activo = 1
+WHERE DoctorId = $doctorId;
+";
+        command.Parameters.AddWithValue("$doctorId", doctorId);
+        command.ExecuteNonQuery();
+    }
+
+
+
+    public IReadOnlyList<DoctorEstadistica> GetDoctorStatistics()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT d.DoctorId,
+       d.Nombre,
+       d.Activo,
+       COUNT(DISTINCT jd.Fecha) AS DiasTrabajados,
+       COALESCE(SUM(jd.GananciaDoctor), 0) AS TotalGananciaDoctor,
+       COALESCE(SUM(jd.GananciaConsultorio), 0) AS TotalGananciaConsultorio
+FROM Doctor d
+LEFT JOIN JornadaDoctor jd ON d.DoctorId = jd.DoctorId
+WHERE d.Activo = 1
+GROUP BY d.DoctorId, d.Nombre, d.Activo
+ORDER BY d.Nombre;
+";
+
+        var list = new List<DoctorEstadistica>();
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            list.Add(new DoctorEstadistica
+            {
+                DoctorId = reader.GetInt32(0),
+                Nombre = reader.GetString(1),
+                Activo = reader.GetInt32(2) == 1,
+                DiasTrabajados = reader.GetInt32(3),
+                TotalGananciaDoctor = reader.GetDecimal(4),
+                TotalGananciaConsultorio = reader.GetDecimal(5)
+            });
+        }
+
+        return list;
+    }
+
     public CategoriaGasto AddCategory(string nombre)
     {
         var normalizedName = NormalizeName(nombre);
@@ -498,6 +565,120 @@ ORDER BY d.Nombre;
 
         return doctors;
     }
+
+    public IReadOnlyList<ResumenMesHistorico> GetAnnualHistory(int year, DateTime? referenceToday = null)
+    {
+        var today = (referenceToday ?? DateTime.Today).Date;
+        var yearPrefix = $"{year:D4}-";
+        var monthlyData = new Dictionary<int, (int Dias, decimal Recaudacion, decimal Gastos)>();
+        for (var m = 1; m <= 12; m++)
+        {
+            monthlyData[m] = (0, 0m, 0m);
+        }
+
+        using var connection = OpenConnection();
+
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = @"
+SELECT substr(d.Fecha, 6, 2) AS Mes,
+       COUNT(DISTINCT d.Fecha) AS DiasTrabajados,
+       COALESCE(SUM(CASE WHEN jd.GananciaTotal > 0 THEN jd.GananciaTotal ELSE (jd.GananciaDoctor + jd.GananciaConsultorio) END), 0) AS Recaudacion
+FROM Dia d
+LEFT JOIN JornadaDoctor jd ON d.Fecha = jd.Fecha
+WHERE d.Fecha LIKE $prefix
+GROUP BY Mes;
+";
+            cmd.Parameters.AddWithValue("$prefix", $"{yearPrefix}%");
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var mes = int.Parse(reader.GetString(0));
+                var dias = reader.GetInt32(1);
+                var rec = reader.GetDecimal(2);
+                var current = monthlyData[mes];
+                monthlyData[mes] = (dias, rec, current.Gastos);
+            }
+        }
+
+        using (var cmd = connection.CreateCommand())
+        {
+            cmd.CommandText = @"
+SELECT substr(Fecha, 6, 2) AS Mes,
+       COALESCE(SUM(Monto), 0) AS TotalGastos
+FROM GastoJornada
+WHERE Fecha LIKE $prefix
+GROUP BY Mes;
+";
+            cmd.Parameters.AddWithValue("$prefix", $"{yearPrefix}%");
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                var mes = int.Parse(reader.GetString(0));
+                var gastos = reader.GetDecimal(1);
+                var current = monthlyData[mes];
+                monthlyData[mes] = (current.Dias, current.Recaudacion, gastos);
+            }
+        }
+
+        var culture = new System.Globalization.CultureInfo("es-ES");
+        var result = new List<ResumenMesHistorico>(12);
+        for (var m = 1; m <= 12; m++)
+        {
+            var data = monthlyData[m];
+            var monthDate = new DateTime(year, m, 1);
+            var rawName = monthDate.ToString("MMMM", culture);
+            var formattedName = char.ToUpper(rawName[0]) + rawName[1..];
+
+            EstadoMesHistorico estado;
+            if (year < today.Year || (year == today.Year && m < today.Month))
+            {
+                estado = EstadoMesHistorico.Pasado;
+            }
+            else if (year == today.Year && m == today.Month)
+            {
+                estado = EstadoMesHistorico.Actual;
+            }
+            else
+            {
+                estado = EstadoMesHistorico.Futuro;
+            }
+
+            result.Add(new ResumenMesHistorico
+            {
+                Anio = year,
+                Mes = m,
+                NombreMes = formattedName,
+                DiasTrabajados = data.Dias,
+                RecaudacionTotal = data.Recaudacion,
+                GastosTotales = data.Gastos,
+                Estado = estado
+            });
+        }
+
+        return result;
+    }
+
+    public IReadOnlyList<int> GetAvailableYears(int? currentYear = null)
+    {
+        var baseYear = currentYear ?? DateTime.Today.Year;
+        var years = new HashSet<int> { baseYear };
+
+        using var connection = OpenConnection();
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT DISTINCT CAST(substr(Fecha, 1, 4) AS INTEGER) FROM Dia WHERE Fecha IS NOT NULL AND length(Fecha) >= 4;";
+        using var reader = cmd.ExecuteReader();
+        while (reader.Read())
+        {
+            if (!reader.IsDBNull(0))
+            {
+                years.Add(reader.GetInt32(0));
+            }
+        }
+
+        return years.OrderByDescending(y => y).ToList();
+    }
+
 
     private static List<GastoJornada> ReadDayExpenses(SqliteConnection connection, string dateText)
     {

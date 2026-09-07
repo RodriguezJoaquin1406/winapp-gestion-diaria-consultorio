@@ -428,6 +428,226 @@ public sealed class ConsultorioRepositoryTests : IDisposable
         Assert.Equal(1, servTotal.CantidadGastos);
     }
 
+    [Fact]
+    public void GetAnnualHistory_Returns12MonthsWithCorrectAggregations()
+    {
+        var repository = CreateRepository();
+        var doctor = repository.AddDoctor("Dr. Test");
+        var category = repository.GetActiveCategories().First();
+
+        // Save day in August 2026
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 10),
+            Doctores =
+            [
+                new JornadaDoctor { Fecha = new DateTime(2026, 08, 10), DoctorId = doctor.DoctorId, NombreDoctor = doctor.Nombre, GananciaTotal = 200m, GananciaDoctor = 100m, GananciaConsultorio = 100m }
+            ],
+            Gastos =
+            [
+                new GastoJornada { Fecha = new DateTime(2026, 08, 10), CategoriaId = category.CategoriaId, Descripcion = "Gasto 1", Monto = 50m }
+            ]
+        });
+
+        // Save second day in August 2026
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 11),
+            Doctores =
+            [
+                new JornadaDoctor { Fecha = new DateTime(2026, 08, 11), DoctorId = doctor.DoctorId, NombreDoctor = doctor.Nombre, GananciaTotal = 300m, GananciaDoctor = 150m, GananciaConsultorio = 150m }
+            ],
+            Gastos =
+            [
+                new GastoJornada { Fecha = new DateTime(2026, 08, 11), CategoriaId = category.CategoriaId, Descripcion = "Gasto 2", Monto = 70m }
+            ]
+        });
+
+        var history = repository.GetAnnualHistory(2026, new DateTime(2026, 08, 15));
+
+        Assert.Equal(12, history.Count);
+
+        var august = history.Single(m => m.Mes == 8);
+        Assert.Equal(2, august.DiasTrabajados);
+        Assert.Equal(500m, august.RecaudacionTotal);
+        Assert.Equal(120m, august.GastosTotales);
+        Assert.Equal(380m, august.GananciaNeta);
+        Assert.Equal(EstadoMesHistorico.Actual, august.Estado);
+
+        var july = history.Single(m => m.Mes == 7);
+        Assert.Equal(0, july.DiasTrabajados);
+        Assert.Equal(0m, july.RecaudacionTotal);
+        Assert.Equal(0m, july.GastosTotales);
+        Assert.Equal(EstadoMesHistorico.Pasado, july.Estado);
+
+        var september = history.Single(m => m.Mes == 9);
+        Assert.Equal(EstadoMesHistorico.Futuro, september.Estado);
+    }
+
+    [Fact]
+    public void GetAnnualHistory_IsolatesRequestedYear()
+    {
+        var repository = CreateRepository();
+        var doctor = repository.AddDoctor("Dr. Test");
+
+        // Save in 2025
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2025, 05, 10),
+            Doctores =
+            [
+                new JornadaDoctor { Fecha = new DateTime(2025, 05, 10), DoctorId = doctor.DoctorId, NombreDoctor = doctor.Nombre, GananciaTotal = 500m }
+            ]
+        });
+
+        // Save in 2026
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 05, 10),
+            Doctores =
+            [
+                new JornadaDoctor { Fecha = new DateTime(2026, 05, 10), DoctorId = doctor.DoctorId, NombreDoctor = doctor.Nombre, GananciaTotal = 800m }
+            ]
+        });
+
+        var history2026 = repository.GetAnnualHistory(2026, new DateTime(2026, 12, 31));
+        var may2026 = history2026.Single(m => m.Mes == 5);
+        Assert.Equal(800m, may2026.RecaudacionTotal);
+
+        var history2025 = repository.GetAnnualHistory(2025, new DateTime(2026, 12, 31));
+        var may2025 = history2025.Single(m => m.Mes == 5);
+        Assert.Equal(500m, may2025.RecaudacionTotal);
+    }
+
+    [Fact]
+    public void GetAvailableYears_ReturnsUniqueYearsIncludingCurrent()
+    {
+        var repository = CreateRepository();
+        var doctor = repository.AddDoctor("Dr. Test");
+
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2024, 03, 10),
+            Doctores = [new JornadaDoctor { Fecha = new DateTime(2024, 03, 10), DoctorId = doctor.DoctorId, NombreDoctor = doctor.Nombre, GananciaTotal = 100m }]
+        });
+
+        var years = repository.GetAvailableYears(currentYear: 2026);
+
+        Assert.Contains(2024, years);
+        Assert.Contains(2026, years);
+        Assert.True(years.SequenceEqual(years.OrderByDescending(y => y)));
+    }
+
+    [Fact]
+    public void GetDoctorStatistics_CalculatesDaysAndEarningsForActiveDoctors()
+    {
+        var repository = CreateRepository();
+        var drAna = repository.AddDoctor("Dra. Ana");
+        var drJuan = repository.AddDoctor("Dr. Juan");
+        var drCarlos = repository.AddDoctor("Dr. Carlos");
+
+        // Dr. Ana worked on 2 days
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 01),
+            Doctores =
+            [
+                new JornadaDoctor { Fecha = new DateTime(2026, 08, 01), DoctorId = drAna.DoctorId, NombreDoctor = drAna.Nombre, GananciaDoctor = 200m, GananciaConsultorio = 100m, GananciaTotal = 300m },
+                new JornadaDoctor { Fecha = new DateTime(2026, 08, 01), DoctorId = drJuan.DoctorId, NombreDoctor = drJuan.Nombre, GananciaDoctor = 150m, GananciaConsultorio = 150m, GananciaTotal = 300m }
+            ]
+        });
+
+        repository.SaveDia(new Dia
+        {
+            Fecha = new DateTime(2026, 08, 02),
+            Doctores =
+            [
+                new JornadaDoctor { Fecha = new DateTime(2026, 08, 02), DoctorId = drAna.DoctorId, NombreDoctor = drAna.Nombre, GananciaDoctor = 100m, GananciaConsultorio = 50m, GananciaTotal = 150m }
+            ]
+        });
+
+        // Deactivate Dr. Carlos
+        repository.DeactivateDoctor(drCarlos.DoctorId);
+
+        var stats = repository.GetDoctorStatistics();
+
+        // Only active doctors returned (Ana and Juan)
+        Assert.Equal(2, stats.Count);
+
+        var anaStat = Assert.Single(stats, s => s.DoctorId == drAna.DoctorId);
+        Assert.Equal(2, anaStat.DiasTrabajados);
+        Assert.Equal(300m, anaStat.TotalGananciaDoctor);
+        Assert.Equal(150m, anaStat.TotalGananciaConsultorio);
+        Assert.Equal(450m, anaStat.TotalRecaudado);
+
+        var juanStat = Assert.Single(stats, s => s.DoctorId == drJuan.DoctorId);
+        Assert.Equal(1, juanStat.DiasTrabajados);
+        Assert.Equal(150m, juanStat.TotalGananciaDoctor);
+        Assert.Equal(150m, juanStat.TotalGananciaConsultorio);
+        Assert.Equal(300m, juanStat.TotalRecaudado);
+    }
+
+    [Fact]
+    public void GetDoctorStatistics_ReturnsZerosForNewDoctorWithoutActivity()
+    {
+        var repository = CreateRepository();
+        var drNuevo = repository.AddDoctor("Dra. Nueva");
+
+        var stats = repository.GetDoctorStatistics();
+        var stat = Assert.Single(stats, s => s.DoctorId == drNuevo.DoctorId);
+
+        Assert.Equal(0, stat.DiasTrabajados);
+        Assert.Equal(0m, stat.TotalGananciaDoctor);
+        Assert.Equal(0m, stat.TotalGananciaConsultorio);
+        Assert.Equal(0m, stat.TotalRecaudado);
+    }
+
+    [Fact]
+    public void GetAllDoctors_ReturnsBothActiveAndInactiveDoctors()
+    {
+        var repository = CreateRepository();
+        var active = repository.AddDoctor("Dr. Activo");
+        var inactive = repository.AddDoctor("Dr. Inactivo");
+        repository.DeactivateDoctor(inactive.DoctorId);
+
+        var all = repository.GetAllDoctors();
+
+        Assert.Equal(2, all.Count);
+        Assert.True(all.Single(d => d.DoctorId == active.DoctorId).Activo);
+        Assert.False(all.Single(d => d.DoctorId == inactive.DoctorId).Activo);
+    }
+
+    [Fact]
+    public void UpdateDoctor_ModifiesDoctorName_AndEnforcesValidation()
+    {
+        var repository = CreateRepository();
+        var doctor = repository.AddDoctor("Dr. Nombre Original");
+
+        repository.UpdateDoctor(doctor.DoctorId, "Dr. Nombre Modificado");
+
+        var updated = repository.GetActiveDoctors().Single(d => d.DoctorId == doctor.DoctorId);
+        Assert.Equal("Dr. Nombre Modificado", updated.Nombre);
+
+        Assert.Throws<ArgumentException>(() => repository.UpdateDoctor(doctor.DoctorId, "   "));
+        Assert.Throws<ArgumentException>(() => repository.UpdateDoctor(doctor.DoctorId, new string('A', 101)));
+    }
+
+    [Fact]
+    public void ReactivateDoctor_SetsDoctorActive()
+    {
+        var repository = CreateRepository();
+        var doctor = repository.AddDoctor("Dr. Temporal");
+        repository.DeactivateDoctor(doctor.DoctorId);
+
+        Assert.Empty(repository.GetActiveDoctors());
+
+        repository.ReactivateDoctor(doctor.DoctorId);
+
+        var active = Assert.Single(repository.GetActiveDoctors());
+        Assert.Equal(doctor.DoctorId, active.DoctorId);
+        Assert.True(active.Activo);
+    }
+
     private void InsertSenia(string nombrePaciente, decimal monto, bool activa)
     {
         using var connection = new SqliteConnection($"Data Source={_databasePath}");

@@ -9,7 +9,6 @@ public sealed class MainForm : Form
     private readonly Label _sectionTitleLabel;
     private readonly DailyEntryControl _dailyEntryControl;
     private readonly DoctorManagementControl _doctorManagementControl;
-    private readonly PlaceholderSectionControl _historicalPlaceholderControl;
     private readonly MonthViewControl _monthViewControl;
     private readonly ExpensesControl _expensesControl;
     private readonly HistoryControl _historyControl;
@@ -27,9 +26,13 @@ public sealed class MainForm : Form
         _doctorManagementControl = new DoctorManagementControl(repository, _dailyEntryControl.RefreshCatalogs);
         _monthViewControl = new MonthViewControl(repository, NavigateToDailyEntry);
         _expensesControl = new ExpensesControl(repository, _dailyEntryControl.RefreshCatalogs);
-        _historicalPlaceholderControl = new PlaceholderSectionControl("El histórico global anual quedará habilitado cuando exista navegación mensual consolidada.");
-        _dailyEntryControl.DaySaved += _ => _monthViewControl.ReloadMonth();
-        _historyControl = new HistoryControl();
+        _historyControl = new HistoryControl(repository, NavigateToMonthView);
+        _dailyEntryControl.DaySaved += _ =>
+        {
+            _monthViewControl.ReloadMonth();
+            _historyControl.LoadHistory();
+            _doctorManagementControl.ReloadDoctorCards();
+        };
 
         var navigationPanel = new Panel
         {
@@ -68,8 +71,9 @@ public sealed class MainForm : Form
             () => _monthViewControl.ReloadMonth())));
         menuPanel.Controls.Add(CreateMenuButton("Doctores", () => ShowSection(
             "Gestión de Doctores",
-            "ABM mínimo para habilitar la carga diaria con doctores activos e histórico preservado.",
-            _doctorManagementControl)));
+            "Métricas y estadísticas acumuladas por profesional y administración de doctores.",
+            _doctorManagementControl,
+            () => _doctorManagementControl.ReloadDoctorCards())));
         menuPanel.Controls.Add(CreateMenuButton("Gastos", () => ShowSection(
             "Reporte de Gastos",
             "Consulta por rango de fechas, totales por categoría y detalle histórico de egresos.",
@@ -78,7 +82,8 @@ public sealed class MainForm : Form
         menuPanel.Controls.Add(CreateMenuButton("Histórico", () => ShowSection(
             "Histórico Global",
             "Resumen anual por mes con navegación hacia la vista de calendario.",
-            _historicalPlaceholderControl)));
+            _historyControl,
+            () => _historyControl.LoadHistory())));
 
         navigationPanel.Controls.Add(menuPanel);
         navigationPanel.Controls.Add(appTitleLabel);
@@ -170,6 +175,15 @@ public sealed class MainForm : Form
             "Ingreso Diario",
             "Carga y edición de la jornada seleccionada, con notas, doctores activos y gastos del día.",
             _dailyEntryControl);
+    }
+
+    private void NavigateToMonthView(int year, int month)
+    {
+        _monthViewControl.SetMonth(year, month);
+        ShowSection(
+            "Vista de Mes",
+            "Calendario mensual para navegar por días trabajados, pendientes o futuros.",
+            _monthViewControl);
     }
 
     private void ShowSection(string title, string description, Control control, Action? beforeShow = null)

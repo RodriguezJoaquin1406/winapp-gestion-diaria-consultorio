@@ -74,6 +74,12 @@ public sealed class MonthViewControl : UserControl
         ReloadMonth();
     }
 
+    public void SetMonth(int year, int month)
+    {
+        _displayedMonth = new DateTime(year, month, 1);
+        ReloadMonth();
+    }
+
     public void ReloadMonth()
     {
         var registeredDates = _repository.GetRegisteredDatesForMonth(_displayedMonth.Year, _displayedMonth.Month);
