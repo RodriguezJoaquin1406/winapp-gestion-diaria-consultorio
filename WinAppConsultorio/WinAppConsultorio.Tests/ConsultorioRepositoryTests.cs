@@ -648,6 +648,85 @@ public sealed class ConsultorioRepositoryTests : IDisposable
         Assert.True(active.Activo);
     }
 
+    [Fact]
+    public void AddSenia_CreatesActiveSeniaWithValidation()
+    {
+        var repository = CreateRepository();
+        var senia = repository.AddSenia("Juan Perez", 500m, new DateTime(2026, 08, 01), "Seña para ortodoncia");
+
+        Assert.True(senia.SeniaId > 0);
+        Assert.Equal("Juan Perez", senia.NombrePaciente);
+        Assert.Equal(500m, senia.Monto);
+        Assert.Equal(new DateTime(2026, 08, 01), senia.FechaIngreso);
+        Assert.True(senia.Activa);
+        Assert.Equal("Seña para ortodoncia", senia.Notas);
+
+        Assert.Throws<ArgumentException>(() => repository.AddSenia(" ", 500m, DateTime.Today));
+        Assert.Throws<ArgumentException>(() => repository.AddSenia("Juan", 0m, DateTime.Today));
+        Assert.Throws<ArgumentException>(() => repository.AddSenia("Juan", -50m, DateTime.Today));
+    }
+
+    [Fact]
+    public void UpdateSenia_ModifiesDataCorrectly()
+    {
+        var repository = CreateRepository();
+        var senia = repository.AddSenia("Juan Perez", 500m, new DateTime(2026, 08, 01), "Nota inicial");
+
+        repository.UpdateSenia(senia.SeniaId, "Juan Carlos Perez", 600m, new DateTime(2026, 08, 02), "Nota actualizada");
+
+        var all = repository.GetAllSenias();
+        var updated = Assert.Single(all, s => s.SeniaId == senia.SeniaId);
+        Assert.Equal("Juan Carlos Perez", updated.NombrePaciente);
+        Assert.Equal(600m, updated.Monto);
+        Assert.Equal(new DateTime(2026, 08, 02), updated.FechaIngreso);
+        Assert.Equal("Nota actualizada", updated.Notas);
+    }
+
+    [Fact]
+    public void DeactivateSenia_MarksSeniaInactive()
+    {
+        var repository = CreateRepository();
+        var senia = repository.AddSenia("Maria Gomez", 300m, new DateTime(2026, 08, 01));
+
+        repository.DeactivateSenia(senia.SeniaId);
+
+        Assert.Empty(repository.GetActiveSenias());
+        var all = repository.GetAllSenias();
+        var inactive = Assert.Single(all, s => s.SeniaId == senia.SeniaId);
+        Assert.False(inactive.Activa);
+    }
+
+    [Fact]
+    public void ConsumeSenia_SetsInactiveAndUpdatesFechaEgreso()
+    {
+        var repository = CreateRepository();
+        var senia = repository.AddSenia("Carlos Diaz", 450m, new DateTime(2026, 08, 01));
+
+        var fechaConsumo = new DateTime(2026, 08, 10);
+        repository.ConsumeSenia(senia.SeniaId, fechaConsumo);
+
+        Assert.Empty(repository.GetActiveSenias());
+        var all = repository.GetAllSenias();
+        var consumed = Assert.Single(all, s => s.SeniaId == senia.SeniaId);
+        Assert.False(consumed.Activa);
+        Assert.Equal(fechaConsumo, consumed.FechaEgreso);
+    }
+
+    [Fact]
+    public void GetAllSenias_ReturnsAllSeniasOrdered()
+    {
+        var repository = CreateRepository();
+        var s1 = repository.AddSenia("Paciente 1", 100m, new DateTime(2026, 08, 01));
+        var s2 = repository.AddSenia("Paciente 2", 200m, new DateTime(2026, 08, 02));
+        repository.DeactivateSenia(s1.SeniaId);
+
+        var all = repository.GetAllSenias();
+        Assert.Equal(2, all.Count);
+        // Active should come first, then inactive
+        Assert.True(all[0].Activa);
+        Assert.False(all[1].Activa);
+    }
+
     private void InsertSenia(string nombrePaciente, decimal monto, bool activa)
     {
         using var connection = new SqliteConnection($"Data Source={_databasePath}");

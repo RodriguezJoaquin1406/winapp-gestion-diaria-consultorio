@@ -283,6 +283,114 @@ ORDER BY Nombre;
         return ReadDoctors(command);
     }
 
+    public Senia AddSenia(string nombrePaciente, decimal monto, DateTime fechaIngreso, string notas = "")
+    {
+        var normalizedName = NormalizeName(nombrePaciente);
+        if (monto <= 0)
+        {
+            throw new ArgumentException("El monto de la seña debe ser mayor a cero.", nameof(monto));
+        }
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+INSERT INTO Senia (FechaIngreso, FechaEgreso, Monto, NombrePaciente, Notas, Activo)
+VALUES ($fechaIngreso, $fechaEgreso, $monto, $nombre, $notas, 1);
+
+SELECT last_insert_rowid();
+";
+        var dateText = ToDateText(fechaIngreso.Date);
+        command.Parameters.AddWithValue("$fechaIngreso", dateText);
+        command.Parameters.AddWithValue("$fechaEgreso", dateText);
+        command.Parameters.AddWithValue("$monto", monto);
+        command.Parameters.AddWithValue("$nombre", normalizedName);
+        command.Parameters.AddWithValue("$notas", notas?.Trim() ?? string.Empty);
+
+        var seniaId = Convert.ToInt32(command.ExecuteScalar());
+
+        return new Senia
+        {
+            SeniaId = seniaId,
+            NombrePaciente = normalizedName,
+            Monto = monto,
+            FechaIngreso = fechaIngreso.Date,
+            FechaEgreso = fechaIngreso.Date,
+            Notas = notas?.Trim() ?? string.Empty,
+            Activa = true
+        };
+    }
+
+    public void UpdateSenia(int seniaId, string nombrePaciente, decimal monto, DateTime fechaIngreso, string notas)
+    {
+        var normalizedName = NormalizeName(nombrePaciente);
+        if (monto <= 0)
+        {
+            throw new ArgumentException("El monto de la seña debe ser mayor a cero.", nameof(monto));
+        }
+
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+UPDATE Senia
+SET NombrePaciente = $nombre,
+    Monto = $monto,
+    FechaIngreso = $fechaIngreso,
+    Notas = $notas
+WHERE SeniaId = $seniaId;
+";
+        command.Parameters.AddWithValue("$nombre", normalizedName);
+        command.Parameters.AddWithValue("$monto", monto);
+        command.Parameters.AddWithValue("$fechaIngreso", ToDateText(fechaIngreso.Date));
+        command.Parameters.AddWithValue("$notas", notas?.Trim() ?? string.Empty);
+        command.Parameters.AddWithValue("$seniaId", seniaId);
+        command.ExecuteNonQuery();
+    }
+
+    public void DeactivateSenia(int seniaId)
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+UPDATE Senia
+SET Activo = 0
+WHERE SeniaId = $seniaId;
+";
+        command.Parameters.AddWithValue("$seniaId", seniaId);
+        command.ExecuteNonQuery();
+    }
+
+    public void ConsumeSenia(int seniaId, DateTime fechaEgreso, SqliteTransaction? transaction = null, SqliteConnection? existingConnection = null)
+    {
+        if (existingConnection != null)
+        {
+            using var command = existingConnection.CreateCommand();
+            if (transaction != null) command.Transaction = transaction;
+            command.CommandText = @"
+UPDATE Senia
+SET Activo = 0,
+    FechaEgreso = $fechaEgreso
+WHERE SeniaId = $seniaId;
+";
+            command.Parameters.AddWithValue("$fechaEgreso", ToDateText(fechaEgreso.Date));
+            command.Parameters.AddWithValue("$seniaId", seniaId);
+            command.ExecuteNonQuery();
+        }
+        else
+        {
+            using var connection = OpenConnection();
+            using var command = connection.CreateCommand();
+            command.CommandText = @"
+UPDATE Senia
+SET Activo = 0,
+    FechaEgreso = $fechaEgreso
+WHERE SeniaId = $seniaId;
+";
+            command.Parameters.AddWithValue("$fechaEgreso", ToDateText(fechaEgreso.Date));
+            command.Parameters.AddWithValue("$seniaId", seniaId);
+            command.ExecuteNonQuery();
+        }
+    }
+
     public List<Senia> GetActiveSenias()
     {
         using var connection = OpenConnection();
@@ -294,6 +402,24 @@ WHERE Activo = 1
 ORDER BY NombrePaciente;
 ";
 
+        return ReadSenias(command);
+    }
+
+    public List<Senia> GetAllSenias()
+    {
+        using var connection = OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = @"
+SELECT SeniaId, Monto, FechaIngreso, FechaEgreso, NombrePaciente, Notas, Activo
+FROM Senia
+ORDER BY Activo DESC, FechaIngreso DESC;
+";
+
+        return ReadSenias(command);
+    }
+
+    private static List<Senia> ReadSenias(SqliteCommand command)
+    {
         var senias = new List<Senia>();
 
         using var reader = command.ExecuteReader();
@@ -303,8 +429,8 @@ ORDER BY NombrePaciente;
             {
                 SeniaId = reader.GetInt32(0),
                 Monto = reader.GetDecimal(1),
-                FechaIngreso = DateTime.Parse(reader.GetString(2)),
-                FechaEgreso = DateTime.Parse(reader.GetString(3)),
+                FechaIngreso = FromDateText(reader.GetString(2)),
+                FechaEgreso = FromDateText(reader.GetString(3)),
                 NombrePaciente = reader.GetString(4),
                 Notas = reader.GetString(5),
                 Activa = reader.GetInt32(6) == 1

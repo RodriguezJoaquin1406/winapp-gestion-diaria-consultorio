@@ -12,6 +12,7 @@ public sealed class MainForm : Form
     private readonly MonthViewControl _monthViewControl;
     private readonly ExpensesControl _expensesControl;
     private readonly HistoryControl _historyControl;
+    private readonly SeniasControl _seniasControl;
 
     public MainForm(string databasePath)
     {
@@ -27,11 +28,13 @@ public sealed class MainForm : Form
         _monthViewControl = new MonthViewControl(repository, NavigateToDailyEntry);
         _expensesControl = new ExpensesControl(repository, _dailyEntryControl.RefreshCatalogs);
         _historyControl = new HistoryControl(repository, NavigateToMonthView);
+        _seniasControl = new SeniasControl(repository, _dailyEntryControl.RefreshCatalogs);
         _dailyEntryControl.DaySaved += _ =>
         {
             _monthViewControl.ReloadMonth();
             _historyControl.LoadHistory();
             _doctorManagementControl.ReloadDoctorCards();
+            _seniasControl.LoadSenias();
         };
 
         var navigationPanel = new Panel
@@ -84,6 +87,11 @@ public sealed class MainForm : Form
             "Resumen anual por mes con navegación hacia la vista de calendario.",
             _historyControl,
             () => _historyControl.LoadHistory())));
+        menuPanel.Controls.Add(CreateMenuButton("Señas", () => ShowSection(
+            "Gestión de Señas",
+            "Registro de señas de pacientes, control de montos activos y seguimiento de señas consumidas.",
+            _seniasControl,
+            () => _seniasControl.LoadSenias())));
 
         navigationPanel.Controls.Add(menuPanel);
         navigationPanel.Controls.Add(appTitleLabel);
