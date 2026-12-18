@@ -12,6 +12,22 @@ public sealed class Dia
 
     public decimal RecaudacionTotal => Doctores.Sum(doctor => doctor.GananciaTotal);
 
+    public decimal TotalEfectivoIngresado => Doctores.Sum(doctor => doctor.MontoGananciaEfectivo);
+
+    public decimal TotalTransferenciaIngresado => Doctores.Sum(doctor => doctor.MontoGananciaTransferencia);
+
+    public decimal TotalSeniasIngresado => Doctores.Sum(doctor => doctor.MontoGananciaSenia?.Monto ?? 0m);
+
+    public decimal TotalGastos => Gastos.Sum(gasto => gasto.Monto);
+
+    public decimal TotalGastosEfectivoCaja => Gastos.Where(gasto => gasto.SeDescuentaCaja).Sum(gasto => gasto.Monto);
+
+    public decimal TotalGastosTransferencia => Gastos.Where(gasto => !gasto.SeDescuentaCaja).Sum(gasto => gasto.Monto);
+
+    public decimal SaldoEfectivoEnCaja => TotalEfectivoIngresado - TotalGastosEfectivoCaja;
+
     public decimal GananciaNetaConsultorio =>
-        Doctores.Sum(doctor => doctor.GananciaConsultorio) - Gastos.Sum(gasto => gasto.Monto);
+        Doctores.Sum(doctor => doctor.GananciaConsultorio) - TotalGastos;
+
+    public decimal GananciaNetaGlobal => RecaudacionTotal - TotalGastos;
 }

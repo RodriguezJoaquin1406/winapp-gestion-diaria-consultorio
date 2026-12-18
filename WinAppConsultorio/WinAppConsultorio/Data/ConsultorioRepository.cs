@@ -564,6 +564,11 @@ VALUES ($fecha, $doctorId, $gananciaDoctor, $gananciaConsultorio, $gananciaTotal
             insertDoctorCommand.Parameters.AddWithValue("$seniaId", (object?)doctor.MontoGananciaSenia?.SeniaId ?? DBNull.Value);
             insertDoctorCommand.Parameters.AddWithValue("$montoSenia", doctor.MontoGananciaSenia?.Monto ?? 0m);
             insertDoctorCommand.ExecuteNonQuery();
+
+            if (doctor.MontoGananciaSenia != null && doctor.MontoGananciaSenia.SeniaId > 0)
+            {
+                ConsumeSenia(doctor.MontoGananciaSenia.SeniaId, normalizedDate, transaction, connection);
+            }
         }
 
         foreach (var gasto in dia.Gastos)

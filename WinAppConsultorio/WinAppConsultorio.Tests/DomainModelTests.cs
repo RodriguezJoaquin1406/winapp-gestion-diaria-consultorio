@@ -62,6 +62,57 @@ public sealed class DomainModelTests
         Assert.Equal(100m, GetDecimalProperty(diaType, dia, "GananciaNetaConsultorio"));
     }
 
+    [Fact]
+    public void DiaTotales_CalculatesCashTransfersAndNetCashSaldoCorrectly()
+    {
+        var senia = new WinAppConsultorio.Domain.Senia { SeniaId = 1, Monto = 50m, Activa = true };
+
+        var dia = new WinAppConsultorio.Domain.Dia
+        {
+            Fecha = new DateTime(2026, 08, 07),
+            Doctores =
+            [
+                new WinAppConsultorio.Domain.JornadaDoctor
+                {
+                    DoctorId = 1,
+                    NombreDoctor = "Dr. Uno",
+                    GananciaDoctor = 200m,
+                    GananciaConsultorio = 100m,
+                    GananciaTotal = 300m,
+                    MontoGananciaEfectivo = 150m,
+                    MontoGananciaTransferencia = 100m,
+                    MontoGananciaSenia = senia
+                },
+                new WinAppConsultorio.Domain.JornadaDoctor
+                {
+                    DoctorId = 2,
+                    NombreDoctor = "Dr. Dos",
+                    GananciaDoctor = 100m,
+                    GananciaConsultorio = 50m,
+                    GananciaTotal = 150m,
+                    MontoGananciaEfectivo = 100m,
+                    MontoGananciaTransferencia = 50m,
+                    MontoGananciaSenia = null
+                }
+            ],
+            Gastos =
+            [
+                new WinAppConsultorio.Domain.GastoJornada { Monto = 60m, SeDescuentaCaja = true },
+                new WinAppConsultorio.Domain.GastoJornada { Monto = 40m, SeDescuentaCaja = false }
+            ]
+        };
+
+        Assert.Equal(450m, dia.RecaudacionTotal);
+        Assert.Equal(250m, dia.TotalEfectivoIngresado);
+        Assert.Equal(150m, dia.TotalTransferenciaIngresado);
+        Assert.Equal(50m, dia.TotalSeniasIngresado);
+        Assert.Equal(100m, dia.TotalGastos);
+        Assert.Equal(60m, dia.TotalGastosEfectivoCaja);
+        Assert.Equal(40m, dia.TotalGastosTransferencia);
+        Assert.Equal(190m, dia.SaldoEfectivoEnCaja); // 250 - 60 = 190
+        Assert.Equal(350m, dia.GananciaNetaGlobal); // 450 - 100 = 350
+    }
+
     private static object CreateInstance(Type type)
     {
         return Activator.CreateInstance(type)

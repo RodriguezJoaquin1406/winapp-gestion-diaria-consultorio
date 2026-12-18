@@ -2,9 +2,9 @@ namespace WinAppConsultorio.Services;
 
 public static class AuthenticationService
 {
-    private const string Username = "consultorio";
+    private const string Username = "admin";
     //private const string Username = "123";
-    private const string Password = "9f5j5a.bcn";
+    private const string Password = "admin";
     //private const string Password = "123";
     public static bool AreValidCredentials(string username, string password)
     {

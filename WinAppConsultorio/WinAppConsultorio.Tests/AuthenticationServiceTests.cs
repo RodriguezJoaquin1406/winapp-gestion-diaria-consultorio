@@ -9,12 +9,12 @@ public sealed class AuthenticationServiceTests
     [Fact]
     public void AreValidCredentials_ReturnsTrueForConfiguredCredentials()
     {
-        Assert.True(InvokeAreValidCredentials("consultorio", "9f5j5a.bcn"));
+        Assert.True(InvokeAreValidCredentials("admin", "admin"));
     }
 
     [Theory]
-    [InlineData("consultorio", "incorrecta")]
-    [InlineData("otro", "9f5j5a.bcn")]
+    [InlineData("admin", "incorrecta")]
+    [InlineData("otro", "admin")]
     [InlineData("", "")]
     public void AreValidCredentials_ReturnsFalseForInvalidCredentials(string username, string password)
     {
