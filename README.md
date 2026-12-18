@@ -29,7 +29,6 @@ Está orientada a una ejecución **100% local, monousuario y sin dependencias de
 
 ## Características principales
 
-- **Acceso local:** Pantalla de inicio de sesión al abrir la aplicación para restringir el uso en el equipo local.
 - **Ingreso Diario:**
   - Registro y edición de jornadas por fecha (con bloqueo de fechas futuras).
   - Carga de actividad por doctor con reparto de ganancias (`Ganancia Doctor` + `Ganancia Consultorio`) y desglose por medio de pago (`Efectivo`, `Transferencia` y `Seña`).
@@ -107,7 +106,7 @@ app-consultorio/
     │   ├── Data/                           # Inicialización de SQLite y repositorio de datos
     │   ├── Domain/                         # Entidades y modelos calculados del dominio
     │   ├── Forms/                          # Formularios y UserControls de la interfaz
-    │   ├── Services/                       # Lógica auxiliar (autenticación, armado de calendario)
+    │   ├── Services/                       # Lógica auxiliar (armado de calendario)
     │   └── Program.cs                      # Punto de entrada e inicialización de la BD
     └── WinAppConsultorio.Tests/            # Suite de pruebas unitarias y de integración (xUnit)
 ```
@@ -140,7 +139,6 @@ Las entidades de catálogo (`Doctor` y `CategoriaGasto`) utilizan **borrado lóg
 - Exportación de reportes de gastos e histórico anual a CSV / Excel / PDF.
 - Backup y restauración de la base de datos `consultorio.db` desde la interfaz.
 - Emisión / impresión de comprobantes de seña y liquidación diaria.
-- Gestión de credenciales de acceso desde la interfaz en lugar de constantes en código.
 
 ---
 

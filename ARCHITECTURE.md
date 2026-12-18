@@ -18,13 +18,13 @@ El proyecto separa responsabilidades en cuatro capas dentro de `WinAppConsultori
 
 ```text
 Forms (UI WinForms / UserControls)
-  └── Services (Autenticación, construcción de calendario)
+  └── Services (Construcción de calendario)
         └── Data (Inicialización DDL y ConsultorioRepository)
               └── SQLite (data/consultorio.db)
 ```
 
 - **Forms (`Forms/`):** Formularios y `UserControl` encargados exclusivamente de la interacción con el usuario, enlace de datos y navegación. La ventana principal (`MainForm`) gestiona un menú lateral y renderiza dinámicamente cada vista en el contenedor central.
-- **Services (`Services/`):** Lógica auxiliar desacoplada de la UI, como `AuthenticationService` y `MonthCalendarBuilder`.
+- **Services (`Services/`):** Lógica auxiliar desacoplada de la UI, como `MonthCalendarBuilder`.
 - **Domain (`Domain/`):** Entidades de negocio y modelos de proyección/resumen (`Dia`, `Doctor`, `JornadaDoctor`, `CategoriaGasto`, `GastoJornada`, `Senia`, `DoctorEstadistica`, `ResumenCategoriaGasto`, `ResumenMesHistorico`).
 - **Data (`Data/`):** `DatabaseInitializer` ejecuta la creación idempotente de tablas e índices al iniciar; `ConsultorioRepository` encapsula las consultas y operaciones asíncronas sobre SQLite.
 
@@ -98,7 +98,6 @@ erDiagram
 
 ## 5. Módulos de la interfaz
 
-- **Acceso (`LoginForm`):** Pantalla inicial de bloqueo local previa al ingreso al sistema.
 - **Ingreso Diario (`DailyEntryControl`):** Carga y edición de doctores, medios de pago, gastos, señas aplicadas y notas de la jornada.
 - **Vista de Mes (`MonthViewControl`):** Calendario mensual interactivo que diferencia días futuros, días con actividad y días sin registrar, con navegación directa al ingreso diario.
 - **Gestión de Doctores (`DoctorManagementControl` / `DoctorManagementForm`):** Métricas acumuladas por profesional y ABM con baja lógica.
